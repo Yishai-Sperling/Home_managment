@@ -3,7 +3,11 @@ import Constants, { ExecutionEnvironment } from 'expo-constants';
 import * as Device from 'expo-device';
 import * as Notifications from 'expo-notifications';
 import { AndroidImportance } from 'expo-notifications';
+import AsyncStorage from '@react-native-async-storage/async-storage';
 import { supabase } from '@/lib/supabase';
+
+const LAST_KEY = 'push:last';
+const REFRESH_MS = 24 * 60 * 60 * 1000;
 
 let lastToken: string | null = null;
 
@@ -40,16 +44,24 @@ export async function registerForPush(userId: string): Promise<void> {
     if (status !== 'granted') ({ status } = await Notifications.requestPermissionsAsync());
     if (status !== 'granted') return;
 
+    // אם הטוקן נרשם לאחרונה לאותו משתמש, מדלגים על הבקשות לרשת (נרענן פעם ביום)
+    try {
+      const raw = await AsyncStorage.getItem(LAST_KEY);
+      const last = raw ? (JSON.parse(raw) as { uid: string; token: string; at: number }) : null;
+      if (last && last.uid === userId && Date.now() - last.at < REFRESH_MS) { lastToken = last.token; return; }
+    } catch { /* ממשיכים לרשום */ }
+
     const projectId = Constants.expoConfig?.extra?.eas?.projectId ?? Constants.easConfig?.projectId;
     if (!projectId) return;
     const { data: token } = await Notifications.getExpoPushTokenAsync({ projectId });
     if (!token) return;
 
     lastToken = token;
-    await supabase.from('push_tokens').upsert(
+    const { error: upsertError } = await supabase.from('push_tokens').upsert(
       { token, user_id: userId, platform: Platform.OS, updated_at: new Date().toISOString() },
       { onConflict: 'token' },
     );
+    if (!upsertError) await AsyncStorage.setItem(LAST_KEY, JSON.stringify({ uid: userId, token, at: Date.now() }));
   } catch {
     // התראות הן תוספת: כשל כאן לא צריך להפריע לשימוש באפליקציה
   }
@@ -60,6 +72,7 @@ export async function unregisterPush(): Promise<void> {
   try {
     if (lastToken) await supabase.from('push_tokens').delete().eq('token', lastToken);
     lastToken = null;
+    await AsyncStorage.removeItem(LAST_KEY);
   } catch {
     // לא קריטי
   }

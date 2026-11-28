@@ -1,4 +1,5 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { fetchMembersDirectory } from '@/lib/members';
 import { useRealtimeInvalidate } from '@/lib/realtime';
 import { supabase } from '@/lib/supabase';
 import { useCurrentHouseId, useSession } from '@/lib/session';
@@ -209,20 +210,16 @@ export const ruleEndsOnDate = (r: CarRecurringRule) => (r.ends_on ? parseISODate
 /** תפקיד המשתמש בבית + מפה של שמות חברי הבית. */
 export function useHouseDirectory(houseId: string | null) {
   const { session } = useSession();
+  const qc = useQueryClient();
   const uid = session?.user.id;
   return useQuery({
     queryKey: ['car-directory', houseId, uid],
     enabled: !!houseId && !!uid,
     queryFn: async () => {
-      const { data: members, error } = await supabase.from('house_members').select('user_id, role').eq('house_id', houseId!);
-      if (error) throw error;
-      const ids = (members ?? []).map((m) => m.user_id as string);
+      const { members, profiles } = await fetchMembersDirectory(qc, houseId!);
       const names: Record<string, string> = {};
-      if (ids.length) {
-        const { data: profiles } = await supabase.from('profiles').select('id, full_name').in('id', ids);
-        (profiles ?? []).forEach((p) => { if (p.full_name) names[p.id as string] = p.full_name as string; });
-      }
-      const me = (members ?? []).find((m) => m.user_id === uid);
+      profiles.forEach((p) => { if (p.full_name) names[p.id] = p.full_name; });
+      const me = members.find((m) => m.user_id === uid);
       return { isAdmin: (me?.role as Role | undefined) === 'admin', names };
     },
   });

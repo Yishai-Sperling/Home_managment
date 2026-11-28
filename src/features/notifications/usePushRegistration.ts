@@ -12,7 +12,7 @@ configureNotificationHandler();
  * הניווט מתבצע רק אחרי שהנווט (Stack) נטען ויש בית פעיל: ניווט מוקדם מדי (בזמן ספינר הטעינה)
  * גורם לתקיעה כשהאפליקציה נפתחת מלחיצה על התראה כשהייתה סגורה.
  */
-export function usePushRegistration(enabled: boolean) {
+export function usePushRegistration(enabled: boolean, registrationReady = true) {
   const { session } = useSession();
   const userId = session?.user.id;
   const navReady = !!useRootNavigationState()?.key;
@@ -23,8 +23,8 @@ export function usePushRegistration(enabled: boolean) {
   useEffect(() => { pathRef.current = pathname; }, [pathname]);
 
   useEffect(() => {
-    if (enabled && userId) registerForPush(userId);
-  }, [enabled, userId]);
+    if (enabled && registrationReady && userId) registerForPush(userId);
+  }, [enabled, registrationReady, userId]);
 
   useEffect(() => {
     if (!enabled || !navReady || !lastResponse) return;

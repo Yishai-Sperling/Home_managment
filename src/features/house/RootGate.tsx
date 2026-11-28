@@ -7,6 +7,8 @@ import { useTheme } from '@/theme';
 import { usePushRegistration } from '@/features/notifications/usePushRegistration';
 import { useReminders } from '@/features/notifications/useReminders';
 import { useGeofenceSync } from '@/features/geofence/hooks';
+import { useHouses } from '@/features/house/hooks';
+import { useAfterStartup } from '@/lib/useAfterStartup';
 
 /**
  * שער הניווט: אין session → (auth); יש session אך אין בית נוכחי → onboarding; אחרת → (tabs).
@@ -18,9 +20,12 @@ export function RootGate() {
   const profile = useProfile();
   const { colors } = useTheme();
   const waiting = loading || (!!session && profile.isLoading);
-  usePushRegistration(!!session && !!profile.data?.current_house_id);
-  useReminders(!!session && !!profile.data?.current_house_id);
-  useGeofenceSync(!!session && !!profile.data?.current_house_id);
+  useHouses(); // נטען במקביל לפרופיל (ולא אחריו), כדי שכותרת הבית תהיה מוכנה כשהמסך הראשון נפתח
+  const hasHouseNow = !!session && !!profile.data?.current_house_id;
+  const afterStartup = useAfterStartup();
+  usePushRegistration(hasHouseNow, afterStartup);
+  useReminders(hasHouseNow && afterStartup);
+  useGeofenceSync(hasHouseNow && afterStartup);
 
   if (waiting) {
     return (

@@ -1,7 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { supabase } from '@/lib/supabase';
 import { callSetPresence } from './rpc';
 import { useCurrentHouseId, useSession } from '@/lib/session';
+import { fetchMembersDirectory } from '@/lib/members';
 import { useRealtimeInvalidate } from '@/lib/realtime';
 import type { PresenceStatus } from '@/types/database';
 import type { MemberWithProfile } from '@/features/house/hooks';
@@ -11,18 +11,15 @@ type ProfileLite = NonNullable<MemberWithProfile['profile']>;
 /** דיירי הבית עם מצב "מי בבית". מתעדכן בזמן אמת. */
 export function useMembersPresence() {
   const houseId = useCurrentHouseId();
+  const qc = useQueryClient();
   useRealtimeInvalidate('house_members', houseId, ['presence', houseId]);
   return useQuery({
     queryKey: ['presence', houseId],
     enabled: !!houseId,
     queryFn: async (): Promise<MemberWithProfile[]> => {
-      const { data, error } = await supabase.from('house_members').select('*').eq('house_id', houseId!).order('joined_at');
-      if (error) throw error;
-      const members = (data ?? []) as MemberWithProfile[];
-      const ids = members.map((m) => m.user_id);
-      const { data: profs } = ids.length ? await supabase.from('profiles').select('*').in('id', ids) : { data: [] };
-      const byId = new Map(((profs ?? []) as ProfileLite[]).map((p) => [p.id, p]));
-      return members.map((m) => ({ ...m, profile: byId.get(m.user_id) }));
+      const { members, profiles } = await fetchMembersDirectory(qc, houseId!, 0);
+      const byId = new Map((profiles as ProfileLite[]).map((p) => [p.id, p]));
+      return (members as MemberWithProfile[]).map((m) => ({ ...m, profile: byId.get(m.user_id) }));
     },
   });
 }

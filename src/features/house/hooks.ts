@@ -1,4 +1,5 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { fetchMembersDirectory } from '@/lib/members';
 import { supabase } from '@/lib/supabase';
 import { useCurrentHouseId, useProfile, useSession } from '@/lib/session';
 import type { House, HouseMember, Profile, Role } from '@/types/database';
@@ -58,18 +59,13 @@ export type MemberWithProfile = HouseMember & { profile?: Pick<Profile, 'id' | '
 
 export function useHouseMembers() {
   const houseId = useCurrentHouseId();
+  const qc = useQueryClient();
   return useQuery({
     queryKey: ['house-members', houseId],
     enabled: !!houseId,
     queryFn: async (): Promise<MemberWithProfile[]> => {
-      const { data, error } = await supabase.from('house_members').select('*').eq('house_id', houseId!).order('joined_at');
-      if (error) throw error;
-      const members = (data ?? []) as HouseMember[];
-      const ids = members.map((m) => m.user_id);
-      const { data: profs } = ids.length
-        ? await supabase.from('profiles').select('*').in('id', ids)
-        : { data: [] };
-      const byId = new Map(((profs ?? []) as (Pick<Profile, 'id' | 'full_name' | 'phone'> & { toothbrush_color?: string | null })[]).map((p) => [p.id, p]));
+      const { members, profiles } = await fetchMembersDirectory(qc, houseId!, 0);
+      const byId = new Map(profiles.map((p) => [p.id, p]));
       return members.map((m) => ({ ...m, profile: byId.get(m.user_id) }));
     },
   });

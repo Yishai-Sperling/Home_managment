@@ -1,6 +1,7 @@
 import { decode } from 'base64-arraybuffer';
 import { ImageManipulator, SaveFormat } from 'expo-image-manipulator';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { fetchMembersDirectory } from '@/lib/members';
 import { useRealtimeInvalidate } from '@/lib/realtime';
 import { supabase } from '@/lib/supabase';
 import { useCurrentHouseId, useSession } from '@/lib/session';
@@ -149,19 +150,16 @@ export function useIssueImageUrl(path: string | null) {
   });
 }
 
-/** חברי הבית עם שמות (שתי שאילתות, בלי תלות ב-FK). */
+/** חברי הבית עם שמות (שאילתה משותפת עם שאר המסכים). */
 export function useIssueHouseMembers() {
   const houseId = useCurrentHouseId();
+  const qc = useQueryClient();
   return useQuery({
     queryKey: ['issue-house-members', houseId],
     enabled: !!houseId,
     queryFn: async () => {
-      const { data: members, error } = await supabase.from('house_members').select('*').eq('house_id', houseId!);
-      if (error) throw error;
-      const ids = (members as HouseMember[]).map((m) => m.user_id);
-      const { data: profiles, error: e2 } = await supabase.from('profiles').select('id, full_name, phone').in('id', ids);
-      if (e2) throw e2;
-      return (members as HouseMember[]).map((m) => ({ ...m, profile: profiles?.find((p) => p.id === m.user_id) }));
+      const { members, profiles } = await fetchMembersDirectory(qc, houseId!);
+      return members.map((m) => ({ ...m, profile: profiles.find((p) => p.id === m.user_id) }));
     },
   });
 }
