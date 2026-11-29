@@ -1,5 +1,5 @@
 import { describe, expect, it } from '@jest/globals';
-import { distanceMeters, isInsideRadius, shouldApplyPresence } from './geo';
+import { classifyPosition, distanceMeters, isInsideRadius, shouldApplyPresence } from './geo';
 
 const home = { latitude: 32.0853, longitude: 34.7818 };
 
@@ -14,6 +14,12 @@ describe('geo helpers', () => {
   it('checks whether a point is inside the radius', () => {
     expect(isInsideRadius({ latitude: 32.0858, longitude: 34.7818 }, home, 150)).toBe(true);
     expect(isInsideRadius({ latitude: 32.0953, longitude: 34.7818 }, home, 150)).toBe(false);
+  });
+  it('classifies a position with GPS accuracy in mind', () => {
+    expect(classifyPosition(40, 20, 150)).toBe('home');
+    expect(classifyPosition(400, 30, 150)).toBe('away');
+    expect(classifyPosition(200, 120, 150)).toBe('unknown');
+    expect(classifyPosition(160, null, 150)).toBe('away');
   });
   it('debounces repeated identical presence updates', () => {
     const now = 1_000_000;

@@ -15,6 +15,16 @@ export function isInsideRadius(pos: LatLng, home: LatLng, radiusM: number): bool
   return distanceMeters(pos, home) <= radiusM;
 }
 
+/**
+ * בבית / בחוץ / לא ברור, לפי המרחק מהבית ודיוק ה-GPS.
+ * "בחוץ" רק כשגם בהפחתת טעות המדידה אנחנו מחוץ לרדיוס, כדי שמדידה לא מדויקת לא תסמן "בחוץ" בטעות.
+ */
+export function classifyPosition(distanceM: number, accuracyM: number | null, radiusM: number): 'home' | 'away' | 'unknown' {
+  if (distanceM <= radiusM) return 'home';
+  if (distanceM - Math.max(0, accuracyM ?? 0) > radiusM) return 'away';
+  return 'unknown';
+}
+
 export const RADIUS_OPTIONS = [100, 150, 250, 400] as const;
 export const MIN_GAP_MS = 2 * 60_000;
 

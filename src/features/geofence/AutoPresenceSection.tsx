@@ -6,7 +6,8 @@ import { useCurrentHouse } from '@/features/house/hooks';
 import { spacing, useTheme } from '@/theme';
 import { RADIUS_OPTIONS, radiusLabel } from './geo';
 import { useAutoPresenceEnabled, useHomeLocation, useSetHomeLocation } from './hooks';
-import { disableAutoPresence, enableAutoPresence, geofenceSupported, getCurrentLatLng } from './service';
+import { applyAutoPresence } from './task';
+import { disableAutoPresence, enableAutoPresence, geofenceSupported, getCurrentLatLng, measureAgainstHome } from './service';
 
 /** הגדרות "עדכון אוטומטי של מי בבית": מיקום הבית (מנהל) ומתג הפעלה לכל דייר, בהתאם למכשיר. */
 export function AutoPresenceSection() {
@@ -18,6 +19,25 @@ export function AutoPresenceSection() {
   const [radius, setRadius] = useState<number>(home?.radius ?? 150);
   const [busy, setBusy] = useState(false);
   const supported = geofenceSupported();
+  const [checkText, setCheckText] = useState<string | null>(null);
+
+  const checkNow = async () => {
+    if (!home || !houseId) return;
+    setBusy(true);
+    setCheckText(null);
+    try {
+      const r = await measureAgainstHome(home, true);
+      if (!r) { setCheckText('לא הצלחנו לקבל מיקום. בדוק שהמיקום דלוק ושיש הרשאה, ונסה שוב.'); return; }
+      const dist = Math.round(r.distance);
+      const acc = r.accuracy != null ? ` (דיוק ±${Math.round(r.accuracy)} מ׳)` : '';
+      if (r.verdict === 'unknown') {
+        setCheckText(`אתה במרחק ${dist} מ׳ מהבית${acc}, קרוב לגבול האזור (${home.radius} מ׳), והמדידה לא מספיק מדויקת כדי להחליט.`);
+        return;
+      }
+      await applyAutoPresence(houseId, r.verdict, true);
+      setCheckText(`אתה במרחק ${dist} מ׳ מהבית${acc}, רדיוס ${home.radius} מ׳: ${r.verdict === 'home' ? 'בבית' : 'בחוץ'}. הסטטוס עודכן.`);
+    } finally { setBusy(false); }
+  };
 
   const saveHere = () => {
     Alert.alert('קביעת מיקום הבית', 'ודא שאתה נמצא בבית עכשיו. המיקום הנוכחי שלך יישמר כמיקום הבית.', [
@@ -29,6 +49,14 @@ export function AutoPresenceSection() {
           try {
             const pos = await getCurrentLatLng();
             if (pos === 'denied') { Alert.alert('אין הרשאה', 'כדי לקבוע את מיקום הבית צריך לאפשר גישה למיקום.'); return; }
+            if (pos.accuracy != null && pos.accuracy > 60) {
+              const proceed = await new Promise<boolean>((resolve) => Alert.alert(
+                'דיוק המיקום נמוך',
+                `המיקום הנוכחי מדויק רק עד ±${Math.round(pos.accuracy!)} מ׳, וזה עלול לגרום לזיהוי שגוי. עדיף לנסות שוב ליד חלון או בחוץ. לשמור בכל זאת?`,
+                [{ text: 'נסה שוב', style: 'cancel', onPress: () => resolve(false) }, { text: 'שמור בכל זאת', onPress: () => resolve(true) }],
+              ));
+              if (!proceed) return;
+            }
             await setHome.mutateAsync({ lat: pos.lat, lng: pos.lng, radius });
             Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success).catch(() => {});
           } catch {
@@ -88,6 +116,13 @@ export function AutoPresenceSection() {
       </View>
 
       <Text variant="small" muted>{'המיקום שלך נשאר על הטלפון. לשרת נשלח רק "בבית" או "בחוץ".'}</Text>
+
+      {home ? (
+        <View style={{ gap: spacing.sm }}>
+          <Button title="בדוק עכשיו מרחק מהבית ועדכן" variant="secondary" onPress={checkNow} loading={busy} disabled={!supported} />
+          {checkText ? <Text variant="small" muted>{checkText}</Text> : null}
+        </View>
+      ) : null}
 
       {isAdmin ? (
         <View style={{ gap: spacing.sm, borderTopWidth: 1, borderColor: colors.border, paddingTop: spacing.md }}>

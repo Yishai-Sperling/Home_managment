@@ -2,7 +2,7 @@ import Constants, { ExecutionEnvironment } from 'expo-constants';
 import * as Device from 'expo-device';
 import * as Location from 'expo-location';
 import { supabase } from '@/lib/supabase';
-import { isInsideRadius } from './geo';
+import { classifyPosition, distanceMeters } from './geo';
 import { GEOFENCE_TASK, applyAutoPresence, readConfig, writeConfig } from './task';
 
 export interface HomeLocation { lat: number; lng: number; radius: number }
@@ -37,12 +37,12 @@ export async function stopGeofence() {
 }
 
 /** המיקום הנוכחי (בזמן שימוש), לקביעת מיקום הבית. */
-export async function getCurrentLatLng(): Promise<{ lat: number; lng: number } | 'denied'> {
+export async function getCurrentLatLng(): Promise<{ lat: number; lng: number; accuracy: number | null } | 'denied'> {
   let fg = await Location.getForegroundPermissionsAsync();
   if (!fg.granted) fg = await Location.requestForegroundPermissionsAsync();
   if (!fg.granted) return 'denied';
   const pos = await Location.getCurrentPositionAsync({ accuracy: Location.Accuracy.High });
-  return { lat: pos.coords.latitude, lng: pos.coords.longitude };
+  return { lat: pos.coords.latitude, lng: pos.coords.longitude, accuracy: pos.coords.accuracy ?? null };
 }
 
 /** מפעיל עדכון אוטומטי: הרשאות, רישום האזור, וקביעת המצב הנוכחי (בבית/בחוץ) מיד. */
@@ -51,15 +51,8 @@ export async function enableAutoPresence(houseId: string, home: HomeLocation): P
   if (perm !== 'granted') return perm;
   await writeConfig({ enabled: true, houseId });
   await startGeofence(home);
-  try {
-    const pos = await Location.getCurrentPositionAsync({ accuracy: Location.Accuracy.Balanced });
-    const inside = isInsideRadius(
-      { latitude: pos.coords.latitude, longitude: pos.coords.longitude },
-      { latitude: home.lat, longitude: home.lng },
-      home.radius,
-    );
-    await applyAutoPresence(houseId, inside ? 'home' : 'away', true);
-  } catch { /* המצב יתעדכן באירוע הכניסה/יציאה הבא */ }
+  const reading = await measureAgainstHome(home, true);
+  if (reading && reading.verdict !== 'unknown') await applyAutoPresence(houseId, reading.verdict, true);
   return 'ok';
 }
 
@@ -68,28 +61,50 @@ export async function disableAutoPresence() {
   await stopGeofence();
 }
 
+export interface HomeReading {
+  distance: number;
+  accuracy: number | null;
+  verdict: 'home' | 'away' | 'unknown';
+}
+
+const withTimeout = <T,>(p: Promise<T>, ms: number): Promise<T | null> =>
+  Promise.race([p, new Promise<null>((resolve) => setTimeout(() => resolve(null), ms))]);
+
+/** מודד את המרחק מהבית. משתמש במיקום ישן רק אם הוא מהדקה האחרונה ומדויק; אחרת מבקש מיקום עדכני. */
+export async function measureAgainstHome(home: HomeLocation, fresh = false): Promise<HomeReading | null> {
+  try {
+    const fg = await Location.getForegroundPermissionsAsync();
+    if (!fg.granted) return null;
+    let pos: Location.LocationObject | null = null;
+    if (!fresh) pos = await Location.getLastKnownPositionAsync({ maxAge: 60_000, requiredAccuracy: 150 });
+    if (!pos) pos = await withTimeout(Location.getCurrentPositionAsync({ accuracy: Location.Accuracy.Balanced }), 20_000);
+    if (!pos) return null;
+    const distance = distanceMeters(
+      { latitude: pos.coords.latitude, longitude: pos.coords.longitude },
+      { latitude: home.lat, longitude: home.lng },
+    );
+    const accuracy = pos.coords.accuracy ?? null;
+    return { distance, accuracy, verdict: classifyPosition(distance, accuracy, home.radius) };
+  } catch {
+    return null;
+  }
+}
+
 /**
- * בפתיחת האפליקציה: מחשב אם אני בבית לפי המיקום הנוכחי ומעדכן את הסטטוס, כדי לתקן אירוע ברקע שנבלע.
- * לא דורס סימון ידני "חוזר עוד מעט".
+ * בפתיחת האפליקציה: קובע בבית/בחוץ לפי מיקום עדכני ומעדכן את הסטטוס, כדי לתקן אירוע ברקע שנבלע.
+ * לא דורס סימון ידני "חוזר עוד מעט", ולא מעדכן כשהמדידה לא ברורה.
  */
 export async function refreshAutoPresence(houseId: string, home: HomeLocation) {
   try {
-    const fg = await Location.getForegroundPermissionsAsync();
-    if (!fg.granted) return;
     const { data: session } = await supabase.auth.getSession();
     const uid = session.session?.user.id;
     if (!uid) return;
     const { data: row } = await supabase
       .from('house_members').select('presence, presence_auto, presence_updated_at').eq('house_id', houseId).eq('user_id', uid).maybeSingle();
     if (row?.presence === 'soon' && !row.presence_auto) return;
-    const pos = (await Location.getLastKnownPositionAsync()) ?? (await Location.getCurrentPositionAsync({ accuracy: Location.Accuracy.Balanced }));
-    if (!pos) return;
-    const inside = isInsideRadius(
-      { latitude: pos.coords.latitude, longitude: pos.coords.longitude },
-      { latitude: home.lat, longitude: home.lng },
-      home.radius,
-    );
-    const status = inside ? 'home' : 'away';
+    const reading = await measureAgainstHome(home);
+    if (!reading || reading.verdict === 'unknown') return;
+    const status = reading.verdict;
     const ageMs = row?.presence_updated_at ? Date.now() - new Date(row.presence_updated_at).getTime() : Infinity;
     if (row?.presence === status && row.presence_auto && ageMs < 6 * 60 * 60 * 1000) return;
     await applyAutoPresence(houseId, status, true);
