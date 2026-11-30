@@ -1,4 +1,6 @@
+import AsyncStorage from '@react-native-async-storage/async-storage';
 import { effectivePresence, presenceText, sortByPresence } from '@/features/presence/helpers';
+import { avatarColor, initials } from '@/lib/avatarUtils';
 import { supabase } from '@/lib/supabase';
 import type { PresenceStatus } from '@/types/database';
 
@@ -12,11 +14,34 @@ export interface ShoppingSnapshot {
 export interface MemberSnapshot {
   id: string;
   name: string;
+  initials: string;
+  color: string;
   status: PresenceStatus | null;
   statusText: string;
 }
 
-export type WidgetData<T> = { state: 'ok'; data: T } | { state: 'signed-out' } | { state: 'no-house' } | { state: 'error' };
+export type WidgetData<T> =
+  | { state: 'ok'; data: T }
+  | { state: 'loading' }
+  | { state: 'signed-out' }
+  | { state: 'no-house' }
+  | { state: 'error' };
+
+const CACHE_PREFIX = 'widget:cache:';
+
+/** עותק אחרון של הנתונים, כדי שהווידג'ט יוצג מיד (גם בהוספה חוזרת) ויתרענן אחר כך. */
+export async function readCache<T>(name: string): Promise<T | null> {
+  try {
+    const raw = await AsyncStorage.getItem(CACHE_PREFIX + name);
+    return raw ? (JSON.parse(raw) as T) : null;
+  } catch {
+    return null;
+  }
+}
+
+export async function writeCache<T>(name: string, data: T) {
+  try { await AsyncStorage.setItem(CACHE_PREFIX + name, JSON.stringify(data)); } catch { /* לא קריטי */ }
+}
 
 async function houseContext(): Promise<{ state: 'ok'; houseId: string } | { state: 'signed-out' } | { state: 'no-house' }> {
   const { data } = await supabase.auth.getSession();
@@ -57,16 +82,22 @@ export async function loadPresence(): Promise<WidgetData<MemberSnapshot[]>> {
     if (error) return { state: 'error' };
     const ids = (members ?? []).map((m) => m.user_id as string);
     const { data: profs } = ids.length ? await supabase.from('profiles').select('id, full_name').in('id', ids) : { data: [] };
-    const names = new Map((profs ?? []).map((p) => [p.id as string, (p.full_name as string | null) ?? '']));
+    const names = new Map((profs ?? []).map((p) => [p.id as string, ((p.full_name as string | null) ?? '').trim()]));
     const sorted = sortByPresence(members ?? []);
     return {
       state: 'ok',
-      data: sorted.map((m) => ({
-        id: m.user_id as string,
-        name: (names.get(m.user_id as string) ?? '').trim().split(/\s+/)[0] || 'דייר',
-        status: effectivePresence(m),
-        statusText: presenceText(m),
-      })),
+      data: sorted.map((m) => {
+        const id = m.user_id as string;
+        const full = names.get(id) ?? '';
+        return {
+          id,
+          name: full.split(/\s+/)[0] || 'דייר',
+          initials: initials(full),
+          color: avatarColor(id),
+          status: effectivePresence(m),
+          statusText: presenceText(m),
+        };
+      }),
     };
   } catch {
     return { state: 'error' };

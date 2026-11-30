@@ -60,22 +60,24 @@
               "label": "רשימת קניות",
               "description": "הפריטים שצריך לקנות, ישר במסך הבית",
               "minWidth": "180dp",
-              "minHeight": "180dp",
+              "minHeight": "110dp",
               "targetCellWidth": 3,
-              "targetCellHeight": 3,
+              "targetCellHeight": 2,
               "resizeMode": "horizontal|vertical",
-              "updatePeriodMillis": 1800000
+              "updatePeriodMillis": 1800000,
+              "previewImage": "./assets/widget-previews/shopping.png"
             },
             {
               "name": "WhoIsHomeWidget",
               "label": "מי בבית",
               "description": "מי נמצא בבית ומי בחוץ",
-              "minWidth": "180dp",
-              "minHeight": "110dp",
-              "targetCellWidth": 3,
-              "targetCellHeight": 2,
+              "minWidth": "250dp",
+              "minHeight": "70dp",
+              "targetCellWidth": 4,
+              "targetCellHeight": 1,
               "resizeMode": "horizontal|vertical",
-              "updatePeriodMillis": 1800000
+              "updatePeriodMillis": 1800000,
+              "previewImage": "./assets/widget-previews/presence.png"
             }
           ]
         }

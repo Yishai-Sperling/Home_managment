@@ -1,47 +1,62 @@
 import React from 'react';
 import { FlexWidget, TextWidget, registerWidgetTaskHandler, requestWidgetUpdate, type WidgetInfo, type WidgetTaskHandlerProps } from 'react-native-android-widget';
 import { palette } from '@/theme';
-import { loadPresence, loadShopping } from './data';
+import { loadPresence, loadShopping, readCache, writeCache, type MemberSnapshot, type ShoppingSnapshot, type WidgetData } from './data';
 import { rowsForHeight } from './layout';
-import { ShoppingWidget, WhoIsHomeWidget } from './widgets';
+import { AVATAR_SLOT_DP, SHOPPING_ROW_DP, ShoppingWidget, WhoIsHomeWidget } from './widgets';
 
 export const WIDGET_NAMES = { shopping: 'ShoppingWidget', presence: 'WhoIsHomeWidget' } as const;
 
-/** מצייר את הווידג'ט המבוקש בגרסת בהיר וכהה, עם נתונים טריים מ-Supabase. */
-async function build(name: string, info: WidgetInfo) {
-  const height = info.height || 160;
+type Result = WidgetData<ShoppingSnapshot> | WidgetData<MemberSnapshot[]>;
+
+/** מצייר את הווידג'ט בגרסת בהיר וכהה מתוך תוצאה נתונה (טרייה, שמורה או "טוען"). */
+function draw(name: string, info: WidgetInfo, result: Result) {
+  const height = info.height || 110;
+  const width = info.width || 250;
   if (name === WIDGET_NAMES.shopping) {
-    const result = await loadShopping();
-    const maxRows = rowsForHeight(height, 26);
+    const maxRows = rowsForHeight(height, SHOPPING_ROW_DP, 48);
+    const r = result as WidgetData<ShoppingSnapshot>;
     return {
-      light: <ShoppingWidget c={palette.light} result={result} maxRows={maxRows} />,
-      dark: <ShoppingWidget c={palette.dark} result={result} maxRows={maxRows} />,
+      light: <ShoppingWidget c={palette.light} result={r} maxRows={maxRows} />,
+      dark: <ShoppingWidget c={palette.dark} result={r} maxRows={maxRows} />,
     };
   }
-  const result = await loadPresence();
-  const maxRows = rowsForHeight(height, 28);
+  const maxAvatars = Math.max(2, Math.floor((width - 24) / AVATAR_SLOT_DP));
+  const showHeader = height >= 100;
+  const r = result as WidgetData<MemberSnapshot[]>;
   return {
-    light: <WhoIsHomeWidget c={palette.light} result={result} maxRows={maxRows} />,
-    dark: <WhoIsHomeWidget c={palette.dark} result={result} maxRows={maxRows} />,
+    light: <WhoIsHomeWidget c={palette.light} result={r} maxAvatars={maxAvatars} showHeader={showHeader} />,
+    dark: <WhoIsHomeWidget c={palette.dark} result={r} maxAvatars={maxAvatars} showHeader={showHeader} />,
   };
+}
+
+async function fetchFresh(name: string): Promise<Result> {
+  return name === WIDGET_NAMES.shopping ? loadShopping() : loadPresence();
 }
 
 /** ווידג'ט שגיאה פשוט (בלי רכיבי פונקציה, רק רכיבי הספרייה). */
 function errorWidget(message: string) {
   return (
-    <FlexWidget style={{ height: 'match_parent', width: 'match_parent', backgroundColor: '#FFFFFF', borderRadius: 22, padding: 14 }}>
-      <TextWidget text="שגיאה בטעינת הווידג'ט" style={{ fontSize: 15, fontWeight: 'bold', color: '#DC2626' }} />
-      <TextWidget text={message.slice(0, 140)} maxLines={4} style={{ fontSize: 12, color: '#6B7280' }} />
+    <FlexWidget style={{ height: 'match_parent', width: 'match_parent', backgroundColor: '#FFFFFF', borderRadius: 20, padding: 12 }}>
+      <TextWidget text="שגיאה בטעינת הווידג'ט" style={{ fontSize: 14, fontWeight: 'bold', color: '#DC2626' }} />
+      <TextWidget text={message.slice(0, 140)} maxLines={4} style={{ fontSize: 11, color: '#6B7280' }} />
     </FlexWidget>
   );
 }
 
 async function widgetTaskHandler(props: WidgetTaskHandlerProps) {
   if (props.widgetAction === 'WIDGET_DELETED') return;
+  const name = props.widgetInfo.widgetName;
   try {
-    props.renderWidget(await build(props.widgetInfo.widgetName, props.widgetInfo));
+    // שלב 1: מציירים מיד את העותק השמור (או "טוען…"), כדי שהווידג'ט לא יישאר ריק
+    const cached = await readCache<Result>(name);
+    props.renderWidget(draw(name, props.widgetInfo, cached ?? { state: 'loading' }));
+    // שלב 2: מביאים נתונים טריים ומציירים שוב
+    const fresh = await fetchFresh(name);
+    if (fresh.state === 'ok') await writeCache(name, fresh);
+    // אם הרענון נכשל והיה עותק שמור, משאירים אותו במקום להציג שגיאה
+    if (!(fresh.state === 'error' && cached)) props.renderWidget(draw(name, props.widgetInfo, fresh));
   } catch (e) {
-    // במקום ווידג'ט ריק מציגים את השגיאה, כדי שנדע מה לתקן
     try {
       props.renderWidget(errorWidget(e instanceof Error ? e.message : String(e)));
     } catch { /* אין מה לעשות */ }
@@ -58,7 +73,14 @@ export async function refreshWidgets() {
   try {
     await Promise.all(
       Object.values(WIDGET_NAMES).map((widgetName) =>
-        requestWidgetUpdate({ widgetName, renderWidget: (info) => build(widgetName, info) }),
+        requestWidgetUpdate({
+          widgetName,
+          renderWidget: async (info) => {
+            const fresh = await fetchFresh(widgetName);
+            if (fresh.state === 'ok') await writeCache(widgetName, fresh);
+            return draw(widgetName, info, fresh);
+          },
+        }),
       ),
     );
   } catch {

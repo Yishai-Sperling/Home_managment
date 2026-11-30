@@ -18,9 +18,13 @@ describe('widget trees', () => {
     const t = texts(tree);
     expect(t).toContain('קניות');
     expect(t).toContain('5');
-    expect(t).toContain('• חלב (2)');
-    expect(t).toContain('• לחם');
+    expect(t).toContain('חלב');
+    expect(t).toContain('2');
+    expect(t).toContain('לחם');
     expect(t).toContain('ועוד 3…');
+  });
+  it('shows loading text while data is being fetched', () => {
+    expect(texts(buildWidgetTree(<ShoppingWidget c={palette.light} maxRows={3} result={{ state: 'loading' }} />))).toContain('טוען…');
   });
   it('shows a message for an empty list and for sign-out', () => {
     expect(texts(buildWidgetTree(<ShoppingWidget c={palette.dark} maxRows={3} result={{ state: 'ok', data: { total: 0, items: [] } }} />))).toContain('הרשימה ריקה 🎉');
@@ -28,12 +32,13 @@ describe('widget trees', () => {
   });
   it('builds the who-is-home widget', () => {
     const tree = buildWidgetTree(
-      <WhoIsHomeWidget c={palette.light} maxRows={4} result={{ state: 'ok', data: [{ id: 'a', name: 'דנה', status: 'home', statusText: 'בבית' }, { id: 'b', name: 'גיל', status: 'away', statusText: 'בחוץ' }] }} />,
+      <WhoIsHomeWidget c={palette.light} maxAvatars={4} showHeader result={{ state: 'ok', data: [{ id: 'a', name: 'דנה', initials: 'ד', color: '#4F46E5', status: 'home', statusText: 'בבית' }, { id: 'b', name: 'גיל', initials: 'ג', color: '#EC4899', status: 'away', statusText: 'בחוץ' }] }} />,
     );
     const t = texts(tree);
     expect(t).toContain('מי בבית');
-    expect(t).toContain('1');
+    expect(t).toContain('1 מתוך 2');
     expect(t).toContain('דנה');
-    expect(t).toContain('  בחוץ');
+    expect(t).toContain('גיל');
+    expect(t).toContain('ד');
   });
 });
