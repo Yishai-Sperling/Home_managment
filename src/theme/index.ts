@@ -1,6 +1,6 @@
 import { useColorScheme } from 'react-native';
 
-const palette = {
+export const palette = {
   light: {
     bg: '#F6F7F9', surface: '#FFFFFF', surfaceAlt: '#EEF0F4', border: '#E3E6EC',
     text: '#14171F', textMuted: '#6B7280', primary: '#4F46E5', primaryText: '#FFFFFF',

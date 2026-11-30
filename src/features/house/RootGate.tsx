@@ -9,6 +9,7 @@ import { useReminders } from '@/features/notifications/useReminders';
 import { useGeofenceSync } from '@/features/geofence/hooks';
 import { useHouses } from '@/features/house/hooks';
 import { useAfterStartup } from '@/lib/useAfterStartup';
+import { useWidgetSync } from '@/features/widgets/useWidgetSync';
 
 /**
  * שער הניווט: אין session → (auth); יש session אך אין בית נוכחי → onboarding; אחרת → (tabs).
@@ -26,6 +27,7 @@ export function RootGate() {
   usePushRegistration(hasHouseNow, afterStartup);
   useReminders(hasHouseNow && afterStartup);
   useGeofenceSync(hasHouseNow && afterStartup);
+  useWidgetSync(hasHouseNow && afterStartup);
 
   if (waiting) {
     return (
