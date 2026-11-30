@@ -41,14 +41,24 @@ describe('widget trees', () => {
     expect(t).toContain('גיל');
     expect(t).toContain('ד');
   });
-  it('scales avatars with the widget size and keeps them inside it', () => {
-    const wide = presenceMetrics(320, 70, 4);
-    const narrow = presenceMetrics(180, 70, 4);
-    expect(wide.shownCount).toBe(4);
-    expect(narrow.shownCount).toBeLessThan(4);
-    expect(wide.d).toBeLessThanOrEqual(wide.slot - 8);
-    expect(presenceMetrics(320, 70, 4).showHeader).toBe(false);
-    expect(presenceMetrics(320, 140, 4).showHeader).toBe(true);
-    expect(presenceMetrics(320, 140, 4).d).toBeGreaterThanOrEqual(presenceMetrics(320, 70, 4).d);
+  it('adapts the who-is-home layout to the widget shape', () => {
+    const row = presenceMetrics(320, 80, 4);
+    expect(row.rows).toBe(1);
+    expect(row.cols).toBe(4);
+    const column = presenceMetrics(70, 330, 4);
+    expect(column.cols).toBe(1);
+    expect(column.rows).toBe(4);
+    const square = presenceMetrics(180, 180, 4);
+    expect(square.cols).toBe(2);
+    expect(square.rows).toBe(2);
+    expect(square.showHeader).toBe(true);
+  });
+  it('keeps avatars inside the widget and never smaller than needed', () => {
+    for (const [w, h, n] of [[320, 80, 4], [110, 110, 6], [180, 300, 8], [70, 70, 3]] as const) {
+      const m = presenceMetrics(w, h, n);
+      expect(m.d).toBeLessThanOrEqual(60);
+      expect(m.rows * m.cellH).toBeLessThanOrEqual(h);
+      expect(m.shown).toBeGreaterThan(0);
+    }
   });
 });

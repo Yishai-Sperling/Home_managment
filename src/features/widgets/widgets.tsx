@@ -88,17 +88,31 @@ const RING: Record<string, keyof Scheme> = { home: 'success', soon: 'warning' };
 
 const PAD_X = 24;
 const PAD_Y = 20;
-const MIN_SLOT_DP = 44;
+const HEADER_H = 26;
+const LABEL_H = 17;
+const MIN_D = 28;
+const MAX_D = 60;
 
-/** מידות האווטארים לפי גודל הווידג'ט (dp): ממלאים את הרוחב ומתכווצים כשהווידג'ט קטן. */
+/**
+ * פריסת "מי בבית" לפי גודל הווידג'ט (dp): בוחרת מספר עמודות כך שהאווטארים יהיו הגדולים ביותר.
+ * רחב ונמוך = שורה, צר וגבוה = עמודה, ריבוע = רשת. הכותרת מוצגת כשיש לה מקום.
+ */
 export function presenceMetrics(width: number, height: number, count: number) {
-  const showHeader = height >= 100;
-  const shownCount = Math.max(1, Math.min(count, Math.floor((width - PAD_X) / MIN_SLOT_DP)));
-  const slot = (width - PAD_X) / shownCount;
-  const labelH = 16;
-  const availH = height - PAD_Y - labelH - (showHeader ? 26 : 0);
-  const d = Math.round(Math.max(24, Math.min(slot - 8, availH, 60)));
-  return { showHeader, shownCount, slot, d };
+  const innerW = Math.max(40, width - PAD_X);
+  const innerH = Math.max(40, height - PAD_Y);
+  const showHeader = innerH >= 70 && innerH - HEADER_H >= MIN_D + LABEL_H;
+  const bodyH = innerH - (showHeader ? HEADER_H : 0);
+  const n = Math.max(1, count);
+  const maxRows = Math.max(1, Math.floor(bodyH / (MIN_D + LABEL_H)));
+  let best = { cols: 1, rows: 1, shown: 1, d: 0, cellH: bodyH };
+  for (let cols = 1; cols <= n; cols++) {
+    const shown = Math.min(n, cols * maxRows);
+    const rows = Math.ceil(shown / cols);
+    const cellH = bodyH / rows;
+    const d = Math.floor(Math.max(16, Math.min(innerW / cols - 8, cellH - LABEL_H, MAX_D)));
+    if (d > best.d || (d === best.d && shown > best.shown)) best = { cols, rows, shown, d, cellH };
+  }
+  return { showHeader, bodyH, ...best };
 }
 
 export function WhoIsHomeWidget({ c, result, width, height, bg = 1 }: { c: Scheme; result: WidgetData<MemberSnapshot[]>; width: number; height: number; bg?: number }) {
@@ -107,29 +121,41 @@ export function WhoIsHomeWidget({ c, result, width, height, bg = 1 }: { c: Schem
   }
   const members = result.data;
   const home = members.filter((m) => m.status === 'home').length;
-  const { showHeader, shownCount, d } = presenceMetrics(width, height, members.length);
-  // הראשון מופיע בצד ימין
-  const shown = members.slice(0, shownCount).reverse();
+  const { showHeader, bodyH, cols, rows, shown, d, cellH } = presenceMetrics(width, height, members.length);
+  const visible = members.slice(0, shown);
+  const grid: (MemberSnapshot | null)[][] = [];
+  for (let r = 0; r < rows; r++) {
+    const row: (MemberSnapshot | null)[] = visible.slice(r * cols, (r + 1) * cols);
+    while (row.length < cols) row.push(null);
+    grid.push(row.reverse()); // הראשון בצד ימין
+  }
   return (
-    <Card c={c} bg={bg} center uri="homemgmt://">
+    <Card c={c} bg={bg} uri="homemgmt://">
       {showHeader ? <Header c={c} title="מי בבית" pill={`${home} מתוך ${members.length}`} /> : null}
-      <FlexWidget style={{ width: 'match_parent', flexDirection: 'row', alignItems: 'center', justifyContent: 'space-around' }}>
-        {shown.map((m) => {
-          const present = m.status === 'home' || m.status === 'soon';
-          return (
-            <FlexWidget key={m.id} style={{ flex: 1, flexDirection: 'column', alignItems: 'center' }}>
-              <FlexWidget
-                style={{
-                  width: d, height: d, borderRadius: d / 2, alignItems: 'center', justifyContent: 'center',
-                  backgroundColor: present ? hex(m.color) : withAlpha(m.color, 0.4),
-                  borderWidth: d >= 40 ? 3 : 2, borderColor: m.status && RING[m.status] ? hex(c[RING[m.status]]) : hex(c.border),
-                }}>
-                <TextWidget text={rtl(m.initials)} allowFontScaling={false} style={{ fontSize: Math.round(d * 0.36), fontWeight: 'bold', color: '#FFFFFF' }} />
-              </FlexWidget>
-              <TextWidget text={rtl(m.name)} truncate="END" maxLines={1} allowFontScaling={false} style={{ width: 'match_parent', textAlign: 'center', fontSize: 11, color: hex(present ? c.text : c.textMuted), marginTop: 3 }} />
-            </FlexWidget>
-          );
-        })}
+      <FlexWidget style={{ width: 'match_parent', height: bodyH, flexDirection: 'column' }}>
+        {grid.map((row, ri) => (
+          <FlexWidget key={ri} style={{ width: 'match_parent', height: cellH, flexDirection: 'row', alignItems: 'center' }}>
+            {row.map((m, ci) => {
+              if (!m) return <FlexWidget key={`e${ci}`} style={{ flex: 1 }} />;
+              const present = m.status === 'home' || m.status === 'soon';
+              return (
+                <FlexWidget key={m.id} style={{ flex: 1, height: cellH, flexDirection: 'column', alignItems: 'center', justifyContent: 'center' }}>
+                  <FlexWidget
+                    style={{
+                      width: d, height: d, borderRadius: d / 2, alignItems: 'center', justifyContent: 'center',
+                      backgroundColor: present ? hex(m.color) : withAlpha(m.color, 0.4),
+                      borderWidth: d >= 40 ? 3 : 2, borderColor: m.status && RING[m.status] ? hex(c[RING[m.status]]) : hex(c.border),
+                    }}>
+                    <TextWidget text={rtl(m.initials)} allowFontScaling={false} style={{ fontSize: Math.round(d * 0.36), fontWeight: 'bold', color: '#FFFFFF' }} />
+                  </FlexWidget>
+                  <FlexWidget style={{ width: 'match_parent', height: LABEL_H, alignItems: 'center', justifyContent: 'flex-end' }}>
+                    <TextWidget text={rtl(m.name)} truncate="END" maxLines={1} allowFontScaling={false} style={{ width: 'match_parent', textAlign: 'center', fontSize: 11, color: hex(present ? c.text : c.textMuted) }} />
+                  </FlexWidget>
+                </FlexWidget>
+              );
+            })}
+          </FlexWidget>
+        ))}
       </FlexWidget>
     </Card>
   );
