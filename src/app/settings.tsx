@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { Alert, KeyboardAvoidingView, Linking, Pressable, ScrollView, Share, Switch, View } from 'react-native';
+import { Alert, KeyboardAvoidingView, Linking, Platform, Pressable, ScrollView, Share, Switch, View } from 'react-native';
 import { router } from 'expo-router';
 import * as Haptics from 'expo-haptics';
 import { Ionicons } from '@expo/vector-icons';
@@ -10,6 +10,7 @@ import { unregisterPush } from '@/features/notifications/registerPush';
 import { NOTIFY_PREF_LABELS, useNotifyPrefs } from '@/features/notifications/prefs';
 import { Avatar } from '@/components/Avatar';
 import { ToothbrushIcon, ToothbrushPicker, brushColorName, isBrushColor, takenByOthers, useSetToothbrushColor } from '@/features/house/toothbrush';
+import { WidgetSettingsSection } from '@/features/widgets/WidgetSettingsSection';
 import { AutoPresenceSection } from '@/features/geofence/AutoPresenceSection';
 import { disableAutoPresence } from '@/features/geofence/service';
 import { supabase } from '@/lib/supabase';
@@ -268,6 +269,12 @@ export default function SettingsScreen() {
             {members.isLoading ? <Text muted style={{ padding: spacing.lg }}>טוען...</Text> : null}
           </Card>
         </Section>
+
+        {Platform.OS === 'android' ? (
+          <Section title="ווידג'טים" delay={190}>
+            <WidgetSettingsSection />
+          </Section>
+        ) : null}
 
         <Section title="התראות" delay={200}>
           <Card style={{ padding: 0 }}>

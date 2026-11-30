@@ -3,30 +3,30 @@ import { FlexWidget, TextWidget, registerWidgetTaskHandler, requestWidgetUpdate,
 import { palette } from '@/theme';
 import { loadPresence, loadShopping, readCache, writeCache, type MemberSnapshot, type ShoppingSnapshot, type WidgetData } from './data';
 import { rowsForHeight } from './layout';
-import { AVATAR_SLOT_DP, SHOPPING_ROW_DP, ShoppingWidget, WhoIsHomeWidget } from './widgets';
+import { readOpacity } from './prefs';
+import { SHOPPING_ROW_DP, ShoppingWidget, WhoIsHomeWidget } from './widgets';
 
 export const WIDGET_NAMES = { shopping: 'ShoppingWidget', presence: 'WhoIsHomeWidget' } as const;
 
 type Result = WidgetData<ShoppingSnapshot> | WidgetData<MemberSnapshot[]>;
 
 /** מצייר את הווידג'ט בגרסת בהיר וכהה מתוך תוצאה נתונה (טרייה, שמורה או "טוען"). */
-function draw(name: string, info: WidgetInfo, result: Result) {
+function draw(name: string, info: WidgetInfo, result: Result, opacity = 100) {
+  const bg = opacity / 100;
   const height = info.height || 110;
   const width = info.width || 250;
   if (name === WIDGET_NAMES.shopping) {
     const maxRows = rowsForHeight(height, SHOPPING_ROW_DP, 48);
     const r = result as WidgetData<ShoppingSnapshot>;
     return {
-      light: <ShoppingWidget c={palette.light} result={r} maxRows={maxRows} />,
-      dark: <ShoppingWidget c={palette.dark} result={r} maxRows={maxRows} />,
+      light: <ShoppingWidget c={palette.light} result={r} maxRows={maxRows} bg={bg} />,
+      dark: <ShoppingWidget c={palette.dark} result={r} maxRows={maxRows} bg={bg} />,
     };
   }
-  const maxAvatars = Math.max(2, Math.floor((width - 24) / AVATAR_SLOT_DP));
-  const showHeader = height >= 100;
   const r = result as WidgetData<MemberSnapshot[]>;
   return {
-    light: <WhoIsHomeWidget c={palette.light} result={r} maxAvatars={maxAvatars} showHeader={showHeader} />,
-    dark: <WhoIsHomeWidget c={palette.dark} result={r} maxAvatars={maxAvatars} showHeader={showHeader} />,
+    light: <WhoIsHomeWidget c={palette.light} result={r} width={width} height={height} bg={bg} />,
+    dark: <WhoIsHomeWidget c={palette.dark} result={r} width={width} height={height} bg={bg} />,
   };
 }
 
@@ -50,12 +50,13 @@ async function widgetTaskHandler(props: WidgetTaskHandlerProps) {
   try {
     // שלב 1: מציירים מיד את העותק השמור (או "טוען…"), כדי שהווידג'ט לא יישאר ריק
     const cached = await readCache<Result>(name);
-    props.renderWidget(draw(name, props.widgetInfo, cached ?? { state: 'loading' }));
+    const opacity = await readOpacity();
+    props.renderWidget(draw(name, props.widgetInfo, cached ?? { state: 'loading' }, opacity));
     // שלב 2: מביאים נתונים טריים ומציירים שוב
     const fresh = await fetchFresh(name);
     if (fresh.state === 'ok') await writeCache(name, fresh);
     // אם הרענון נכשל והיה עותק שמור, משאירים אותו במקום להציג שגיאה
-    if (!(fresh.state === 'error' && cached)) props.renderWidget(draw(name, props.widgetInfo, fresh));
+    if (!(fresh.state === 'error' && cached)) props.renderWidget(draw(name, props.widgetInfo, fresh, opacity));
   } catch (e) {
     try {
       props.renderWidget(errorWidget(e instanceof Error ? e.message : String(e)));
@@ -78,7 +79,7 @@ export async function refreshWidgets() {
           renderWidget: async (info) => {
             const fresh = await fetchFresh(widgetName);
             if (fresh.state === 'ok') await writeCache(widgetName, fresh);
-            return draw(widgetName, info, fresh);
+            return draw(widgetName, info, fresh, await readOpacity());
           },
         }),
       ),
