@@ -10,6 +10,7 @@ export function useWidgetSync(enabled: boolean) {
   const qc = useQueryClient();
   useEffect(() => {
     if (!enabled || Platform.OS !== 'android') return;
+    refreshWidgets(); // רענון אחד בפתיחה, כדי שווידג'טים קיימים יתעדכנו מיד
     let timer: ReturnType<typeof setTimeout> | undefined;
     const unsub = qc.getQueryCache().subscribe((event) => {
       if (event.type !== 'updated' || event.action.type !== 'success') return;

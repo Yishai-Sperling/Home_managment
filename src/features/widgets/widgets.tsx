@@ -1,3 +1,5 @@
+"use no memo";
+// הווידג'טים נבנים על ידי קריאה ישירה לפונקציות הרכיבים (לא בתוך רינדור של React), לכן אסור ש-React Compiler יוסיף להן hooks.
 import React from 'react';
 import { FlexWidget, TextWidget } from 'react-native-android-widget';
 import { palette } from '@/theme';
@@ -23,7 +25,8 @@ function Shell({ c, title, count, uri, children }: { c: Scheme; title: string; c
           </FlexWidget>
         ) : null}
       </FlexWidget>
-      {children}
+      {/* הספרייה משטחת רק רמה אחת של מערכים ולא מסננת ערכים ריקים בתוכם, לכן משטחים כאן בעצמנו */}
+      {React.Children.toArray(children)}
     </FlexWidget>
   );
 }

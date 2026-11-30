@@ -1,5 +1,5 @@
 import { describe, expect, it } from '@jest/globals';
-import { isMissingAutoParam } from './rpc';
+import { isMissingAutoParam } from './rpcHelpers';
 
 describe('isMissingAutoParam', () => {
   it('detects a missing function signature', () => {

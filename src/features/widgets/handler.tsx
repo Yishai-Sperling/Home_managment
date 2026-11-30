@@ -1,5 +1,5 @@
 import React from 'react';
-import { registerWidgetTaskHandler, requestWidgetUpdate, type WidgetInfo, type WidgetTaskHandlerProps } from 'react-native-android-widget';
+import { FlexWidget, TextWidget, registerWidgetTaskHandler, requestWidgetUpdate, type WidgetInfo, type WidgetTaskHandlerProps } from 'react-native-android-widget';
 import { palette } from '@/theme';
 import { loadPresence, loadShopping } from './data';
 import { rowsForHeight } from './layout';
@@ -26,12 +26,25 @@ async function build(name: string, info: WidgetInfo) {
   };
 }
 
+/** ווידג'ט שגיאה פשוט (בלי רכיבי פונקציה, רק רכיבי הספרייה). */
+function errorWidget(message: string) {
+  return (
+    <FlexWidget style={{ height: 'match_parent', width: 'match_parent', backgroundColor: '#FFFFFF', borderRadius: 22, padding: 14 }}>
+      <TextWidget text="שגיאה בטעינת הווידג'ט" style={{ fontSize: 15, fontWeight: 'bold', color: '#DC2626' }} />
+      <TextWidget text={message.slice(0, 140)} maxLines={4} style={{ fontSize: 12, color: '#6B7280' }} />
+    </FlexWidget>
+  );
+}
+
 async function widgetTaskHandler(props: WidgetTaskHandlerProps) {
   if (props.widgetAction === 'WIDGET_DELETED') return;
   try {
     props.renderWidget(await build(props.widgetInfo.widgetName, props.widgetInfo));
-  } catch {
-    // ווידג'ט שנכשל נשאר עם התוכן הקודם
+  } catch (e) {
+    // במקום ווידג'ט ריק מציגים את השגיאה, כדי שנדע מה לתקן
+    try {
+      props.renderWidget(errorWidget(e instanceof Error ? e.message : String(e)));
+    } catch { /* אין מה לעשות */ }
   }
 }
 
