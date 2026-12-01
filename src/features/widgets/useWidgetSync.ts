@@ -1,5 +1,6 @@
 import { useEffect } from 'react';
-import { Platform } from 'react-native';
+import { AppState, Platform } from 'react-native';
+import * as Notifications from 'expo-notifications';
 import { useQueryClient } from '@tanstack/react-query';
 import { refreshWidgets } from './handler';
 
@@ -19,6 +20,9 @@ export function useWidgetSync(enabled: boolean) {
       if (timer) clearTimeout(timer);
       timer = setTimeout(() => { refreshWidgets(); }, DEBOUNCE_MS);
     });
-    return () => { unsub(); if (timer) clearTimeout(timer); };
+    // חזרה לאפליקציה (גם מהרקע) והתראה שהתקבלה, למשל "מישהו הגיע הביתה", מרעננות את הווידג'טים מיד
+    const appSub = AppState.addEventListener('change', (state) => { if (state === 'active') refreshWidgets(); });
+    const pushSub = Notifications.addNotificationReceivedListener(() => { refreshWidgets(); });
+    return () => { unsub(); appSub.remove(); pushSub.remove(); if (timer) clearTimeout(timer); };
   }, [enabled, qc]);
 }
