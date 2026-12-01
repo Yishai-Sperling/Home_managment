@@ -43,10 +43,23 @@ export async function writeCache<T>(name: string, data: T) {
   try { await AsyncStorage.setItem(CACHE_PREFIX + name, JSON.stringify(data)); } catch { /* לא קריטי */ }
 }
 
-async function houseContext(): Promise<{ state: 'ok'; houseId: string } | { state: 'signed-out' } | { state: 'no-house' }> {
+async function hasStoredSession(): Promise<boolean> {
+  try {
+    const keys = await AsyncStorage.getAllKeys();
+    return keys.some((k) => /^sb-.+-auth-token$/.test(k));
+  } catch {
+    return true; // לא בטוח, עדיף לא להציג "התנתק" בטעות
+  }
+}
+
+async function houseContext(): Promise<{ state: 'ok'; houseId: string } | { state: 'signed-out' } | { state: 'no-house' } | { state: 'error' }> {
   const { data } = await supabase.auth.getSession();
   const uid = data.session?.user.id;
-  if (!uid) return { state: 'signed-out' };
+  if (!uid) {
+    // ברקע (בלי רשת, מצב חיסכון, רענון טוקן שנכשל) getSession יכול להחזיר ריק גם כשהמשתמש מחובר.
+    // רק אם אין בכלל סשן שמור בטלפון, זו התנתקות אמיתית. אחרת זו תקלה זמנית, והווידג'ט ישאיר את העותק האחרון.
+    return (await hasStoredSession()) ? { state: 'error' } : { state: 'signed-out' };
+  }
   const { data: profile } = await supabase.from('profiles').select('current_house_id').eq('id', uid).maybeSingle();
   const houseId = profile?.current_house_id as string | null | undefined;
   return houseId ? { state: 'ok', houseId } : { state: 'no-house' };
