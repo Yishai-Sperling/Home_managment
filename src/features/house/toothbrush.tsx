@@ -83,6 +83,9 @@ export function useSetToothbrushColor() {
       qc.setQueryData(['house-members', houseId], (old: any) =>
         old?.map((m: any) => (m.user_id === uid ? { ...m, profile: { ...m.profile, toothbrush_color: hex } } : m)));
       qc.setQueryData(['profile', uid], (old: any) => (old ? { ...old, toothbrush_color: hex } : old));
+      // רשימת הדיירים המשותפת (שמזינה את צבעי האווטארים) מתעדכנת מיד
+      qc.setQueryData(['members-dir', houseId], (old: any) =>
+        old ? { ...old, profiles: old.profiles?.map((p: any) => (p.id === uid ? { ...p, toothbrush_color: hex } : p)) } : old);
       return { prevMembers, prevProfile };
     },
     onError: (_e, _v, ctx) => {
@@ -91,6 +94,7 @@ export function useSetToothbrushColor() {
     },
     onSettled: () => {
       qc.invalidateQueries({ queryKey: ['house-members', houseId] });
+      qc.invalidateQueries({ queryKey: ['members-dir', houseId] });
       qc.invalidateQueries({ queryKey: ['profile', uid] });
     },
   });

@@ -107,9 +107,10 @@ export async function loadPresence(): Promise<WidgetData<MemberSnapshot[]>> {
       .order('joined_at');
     if (error) return { state: 'error' };
     const ids = (members ?? []).map((m) => m.user_id as string);
-    const { data: profs } = ids.length ? await supabase.from('profiles').select('id, full_name').in('id', ids) : { data: [] };
+    const { data: profs } = ids.length ? await supabase.from('profiles').select('id, full_name, toothbrush_color').in('id', ids) : { data: [] };
     const names = new Map((profs ?? []).map((p) => [p.id as string, ((p.full_name as string | null) ?? '').trim()]));
-    const colors = assignAvatarColors(ids); // אותם צבעים כמו באפליקציה (סדר הצטרפות)
+    const brush = new Map((profs ?? []).map((p) => [p.id as string, (p.toothbrush_color as string | null) ?? null]));
+    const colors = assignAvatarColors(ids.map((id) => ({ id, brush: brush.get(id) ?? null }))); // אותם צבעים כמו באפליקציה
     const sorted = sortByPresence(members ?? []);
     return {
       state: 'ok',

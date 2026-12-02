@@ -2,6 +2,7 @@
 // הווידג'טים נבנים על ידי קריאה ישירה לפונקציות הרכיבים (לא בתוך רינדור של React), לכן אסור ש-React Compiler יוסיף להן hooks.
 import React from 'react';
 import { FlexWidget, TextWidget } from 'react-native-android-widget';
+import { readableTextColor } from '@/lib/avatarUtils';
 import { palette } from '@/theme';
 import type { MemberSnapshot, ShoppingSnapshot, WidgetData } from './data';
 
@@ -154,7 +155,7 @@ export function WhoIsHomeWidget({ c, result, width, height, bg = 1, updatedAt }:
                       backgroundColor: present ? hex(m.color) : withAlpha(m.color, 0.4),
                       borderWidth: d >= 40 ? 3 : 2, borderColor: m.status && RING[m.status] ? hex(c[RING[m.status]]) : hex(c.border),
                     }}>
-                    <TextWidget text={rtl(m.initials)} allowFontScaling={false} style={{ fontSize: Math.round(d * 0.36), fontWeight: 'bold', color: '#FFFFFF' }} />
+                    <TextWidget text={rtl(m.initials)} allowFontScaling={false} style={{ fontSize: Math.round(d * 0.36), fontWeight: 'bold', color: hex(readableTextColor(m.color)) }} />
                   </FlexWidget>
                   <FlexWidget style={{ width: 'match_parent', height: LABEL_H, alignItems: 'center', justifyContent: 'flex-end' }}>
                     <TextWidget text={rtl(m.name)} truncate="END" maxLines={1} allowFontScaling={false} style={{ width: 'match_parent', textAlign: 'center', fontSize: 11, color: hex(present ? c.text : c.textMuted) }} />
