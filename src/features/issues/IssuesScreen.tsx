@@ -17,7 +17,7 @@ import {
   memberName, useAssignIssue, useDeleteIssue, useIssueHouseMembers, useIssueImageUrl, useIssues,
   useReportIssue, useUpdateIssue, useUpdateIssueStatus,
 } from './hooks';
-import { canEditIssue, formToIssueFields, issueToForm, memberNameMap, type IssueFilter, type IssueForm } from './helpers';
+import { canDeleteIssue, canEditIssue, formToIssueFields, issueToForm, memberNameMap, type IssueFilter, type IssueForm } from './helpers';
 
 const categories = Object.keys(issueCategoryLabels) as IssueCategory[];
 const urgencies: IssueUrgency[] = ['low', 'normal', 'urgent'];
@@ -289,7 +289,7 @@ function DetailModal({ issue, onClose, onEdit }: { issue: Issue | null; onClose:
               </View>
             </View>
             {canEditIssue(issue, session?.user.id, isAdmin) ? <Button title="ערוך" variant="secondary" onPress={onEdit} /> : null}
-            <Button title="מחק תקלה" variant="danger" onPress={confirmDelete} />
+            {canDeleteIssue(issue, session?.user.id, isAdmin) ? <Button title="מחק תקלה" variant="danger" onPress={confirmDelete} /> : null}
             <Button title="סגור" variant="secondary" onPress={onClose} />
           </ScrollView>
         ) : null}

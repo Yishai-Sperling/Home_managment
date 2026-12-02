@@ -1,3 +1,4 @@
+import { Alert } from 'react-native';
 import { decode } from 'base64-arraybuffer';
 import { ImageManipulator, SaveFormat } from 'expo-image-manipulator';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
@@ -121,8 +122,10 @@ export function useDeleteIssue() {
   const qc = useQueryClient();
   return useMutation({
     mutationFn: async (issue: Issue) => {
-      const { error } = await supabase.from('issues').delete().eq('id', issue.id);
+      // select() מחזיר את השורות שנמחקו בפועל: בלי זה מחיקה שנחסמה בהרשאות נראית כהצלחה והתקלה "חוזרת"
+      const { data, error } = await supabase.from('issues').delete().eq('id', issue.id).select('id');
       if (error) throw error;
+      if (!data || data.length === 0) throw new Error('לא ניתן למחוק את התקלה (אין הרשאה, או שהיא כבר נמחקה)');
       if (issue.image_path) await supabase.storage.from(BUCKET).remove([issue.image_path]);
     },
     onMutate: async (issue) => {
@@ -131,7 +134,10 @@ export function useDeleteIssue() {
       qc.setQueryData<Issue[]>(key(houseId), (old) => (old ?? []).filter((i) => i.id !== issue.id));
       return { prev };
     },
-    onError: (_e, _v, ctx) => qc.setQueryData(key(houseId), ctx?.prev),
+    onError: (e, _v, ctx) => {
+      qc.setQueryData(key(houseId), ctx?.prev);
+      Alert.alert('המחיקה נכשלה', e instanceof Error ? e.message : 'נסו שוב');
+    },
     onSettled: () => qc.invalidateQueries({ queryKey: key(houseId) }),
   });
 }

@@ -35,6 +35,9 @@ export function canEditIssue(i: Issue, userId: string | undefined, isAdmin: bool
   return !!userId && (isAdmin || i.created_by === userId);
 }
 
+/** מחיקת תקלה: אותן הרשאות כמו עריכה (יוצר או מנהל), כפי שנקבע במסד הנתונים. */
+export const canDeleteIssue = canEditIssue;
+
 export interface IssueForm {
   title: string;
   description: string;

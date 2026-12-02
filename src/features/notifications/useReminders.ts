@@ -4,7 +4,7 @@ import Constants, { ExecutionEnvironment } from 'expo-constants';
 import * as Device from 'expo-device';
 import * as Notifications from 'expo-notifications';
 import { AndroidImportance, SchedulableTriggerInputTypes } from 'expo-notifications';
-import { useQuery } from '@tanstack/react-query';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { supabase } from '@/lib/supabase';
 import { useProfile, useSession } from '@/lib/session';
 import { mergePrefs } from './mergePrefs';
@@ -91,6 +91,22 @@ export function useReminders(enabled: boolean) {
   });
   const data = query.data;
   const refetch = query.refetch;
+
+  // מחיקה/עריכה/הוספה של אירוע או שריון (גם ע"י דייר אחר, כשהאפליקציה חיה) מעדכנת את התזכורות המתוזמנות מיד,
+  // כדי שלא תגיע תזכורת לאירוע שנמחק
+  const qc = useQueryClient();
+  useEffect(() => {
+    if (!active) return;
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const unsub = qc.getQueryCache().subscribe((event) => {
+      if (event.type !== 'updated' || event.action.type !== 'success') return;
+      const root = String(event.query.queryKey[0]);
+      if (root !== 'announcements' && root !== 'car') return;
+      if (timer) clearTimeout(timer);
+      timer = setTimeout(() => { refetch().catch(() => {}); }, 1500);
+    });
+    return () => { unsub(); if (timer) clearTimeout(timer); };
+  }, [active, qc, refetch]);
 
   const plan = useMemo(() => (data ? planReminders({ ...data, now: new Date() }) : null), [data]);
   const planRef = useRef(plan);

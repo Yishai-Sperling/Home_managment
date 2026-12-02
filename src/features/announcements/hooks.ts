@@ -1,3 +1,4 @@
+import { Alert } from 'react-native';
 import { useMemo } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useRealtimeInvalidate } from '@/lib/realtime';
@@ -96,8 +97,9 @@ export function useDeleteAnnouncement() {
   const qc = useQueryClient();
   return useMutation({
     mutationFn: async (id: string) => {
-      const { error } = await supabase.from('announcements').delete().eq('id', id);
+      const { data, error } = await supabase.from('announcements').delete().eq('id', id).select('id');
       if (error) throw error;
+      if (!data || data.length === 0) throw new Error('לא ניתן למחוק את המודעה (אין הרשאה, או שהיא כבר נמחקה)');
     },
     onMutate: async (id) => {
       await qc.cancelQueries({ queryKey: key(houseId) });
@@ -105,7 +107,10 @@ export function useDeleteAnnouncement() {
       qc.setQueryData<Announcement[]>(key(houseId), (old) => (old ?? []).filter((a) => a.id !== id));
       return { prev };
     },
-    onError: (_e, _v, ctx) => qc.setQueryData(key(houseId), ctx?.prev),
+    onError: (e, _v, ctx) => {
+      qc.setQueryData(key(houseId), ctx?.prev);
+      Alert.alert('המחיקה נכשלה', e instanceof Error ? e.message : 'נסו שוב');
+    },
     onSettled: () => qc.invalidateQueries({ queryKey: key(houseId) }),
   });
 }

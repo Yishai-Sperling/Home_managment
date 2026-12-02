@@ -1,5 +1,5 @@
 import { expect, test } from '@jest/globals';
-import { canEditIssue, filterIssues, formToIssueFields, issueImagePath, issueToForm, memberNameMap, sortIssues } from './helpers';
+import { canDeleteIssue, canEditIssue, filterIssues, formToIssueFields, issueImagePath, issueToForm, memberNameMap, sortIssues } from './helpers';
 import type { Issue } from '@/types/database';
 
 const i = (id: string, status: Issue['status'], urgency: Issue['urgency'], created_at: string): Issue => ({
@@ -26,6 +26,12 @@ test('canEditIssue: creator or admin', () => {
   expect(canEditIssue(x, 'other', false)).toBe(false);
   expect(canEditIssue(x, 'other', true)).toBe(true);
   expect(canEditIssue(x, undefined, true)).toBe(false);
+});
+test('canDeleteIssue: creator or admin only', () => {
+  const x = i('1', 'open', 'low', 'a');
+  expect(canDeleteIssue(x, 'u', false)).toBe(true);
+  expect(canDeleteIssue(x, 'other', false)).toBe(false);
+  expect(canDeleteIssue(x, 'other', true)).toBe(true);
 });
 test('issue form round trip and validation', () => {
   const x = i('1', 'open', 'low', 'a');
