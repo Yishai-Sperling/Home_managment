@@ -27,6 +27,13 @@ test('canEditIssue: creator or admin', () => {
   expect(canEditIssue(x, 'other', true)).toBe(true);
   expect(canEditIssue(x, undefined, true)).toBe(false);
 });
+test('archived issues are hidden except in the archive filter', () => {
+  const a = { ...i('a', 'open', 'low', '1'), archived_at: '2026-01-01T00:00:00Z' };
+  const b = i('b', 'open', 'low', '2');
+  expect(filterIssues([a, b], 'all').map((x) => x.id)).toEqual(['b']);
+  expect(filterIssues([a, b], 'open').map((x) => x.id)).toEqual(['b']);
+  expect(filterIssues([a, b], 'archived').map((x) => x.id)).toEqual(['a']);
+});
 test('canDeleteIssue: creator or admin only', () => {
   const x = i('1', 'open', 'low', 'a');
   expect(canDeleteIssue(x, 'u', false)).toBe(true);

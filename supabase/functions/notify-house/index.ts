@@ -179,12 +179,18 @@ function buildPush(
   }
 }
 
+interface PushOptions {
+  /** ערוץ Android (ברירת מחדל: default). "urgent" מוגדר באפליקציה עם צליל והתראה בולטת. */
+  channelId?: string;
+}
+
 async function sendPush(
   supabase: Supa,
   tokens: string[],
   title: string,
   body: string,
   screen: string,
+  opts: PushOptions = {},
 ): Promise<{ sent: number; removed: number }> {
   let sent = 0;
   const dead: string[] = [];
@@ -194,7 +200,7 @@ async function sendPush(
       method: "POST",
       headers: { "Content-Type": "application/json", Accept: "application/json" },
       body: JSON.stringify(batch.map((to) => ({
-        to, title, body, sound: "default", channelId: "default", priority: "high", data: { screen },
+        to, title, body, sound: "default", channelId: opts.channelId ?? "default", priority: "high", data: { screen },
       }))),
     });
     if (!res.ok) {
@@ -303,6 +309,120 @@ async function handleIssueUpdate(supabase: Supa, payload: WebhookPayload): Promi
   return json({ push: sent, pushRemoved: removed, email: 0 });
 }
 
+// הודעה "שקטה" (בלי כותרת/גוף): האפליקציה מקבלת אותה ברקע ומפעילה משימה (למשל ביטול תזכורת מתוזמנת).
+// מחזיר כמה נשלחו; טוקנים לא תקפים נמחקים.
+async function sendData(supabase: Supa, tokens: string[], data: Record<string, unknown>): Promise<number> {
+  let sent = 0;
+  const dead: string[] = [];
+  for (let i = 0; i < tokens.length; i += 100) {
+    const batch = tokens.slice(i, i + 100);
+    const res = await fetch("https://exp.host/--/api/v2/push/send", {
+      method: "POST",
+      headers: { "Content-Type": "application/json", Accept: "application/json" },
+      body: JSON.stringify(batch.map((to) => ({ to, data, priority: "high", _contentAvailable: true }))),
+    });
+    if (!res.ok) {
+      console.error(`expo data push ${res.status}: ${await res.text()}`);
+      continue;
+    }
+    const { data: tickets } = await res.json() as { data: { status: string; details?: { error?: string } }[] };
+    tickets.forEach((t, idx) => {
+      if (t.status === "ok") sent++;
+      else if (t.details?.error === "DeviceNotRegistered") dead.push(batch[idx]);
+    });
+  }
+  if (dead.length) await supabase.from("push_tokens").delete().in("token", dead);
+  return sent;
+}
+
+// DELETE על announcements / car_reservations: הודעה שקטה לכל חברי הבית לביטול התזכורת המקומית של הפריט.
+async function handleDeleteForReminders(supabase: Supa, payload: WebhookPayload): Promise<Response> {
+  const old = payload.old_record;
+  if (!old) return json({ skipped: "no_old_record" });
+  const houseId = String(old.house_id ?? "");
+  const id = String(old.id ?? "");
+  if (!houseId || !id) return json({ skipped: "no_house" });
+  const prefix = payload.table === "announcements" ? "reminder:event:" : "reminder:car:";
+  const { data: members } = await supabase.from("house_members").select("user_id").eq("house_id", houseId);
+  const ids = (members ?? []).map((m) => m.user_id as string);
+  if (!ids.length) return json({ cancel: 0 });
+  const { data: tokenRows } = await supabase.from("push_tokens").select("token").in("user_id", ids);
+  const tokens = (tokenRows ?? []).map((t) => t.token as string);
+  if (!tokens.length) return json({ cancel: 0 });
+  const sent = await sendData(supabase, tokens, { action: "cancel-reminders", ids: [prefix + id] });
+  return json({ cancel: sent });
+}
+
+// UPDATE על announcements כשתאריך האירוע השתנה: Push לשאר חברי הבית (הפועל = updated_by, נקבע בטריגר).
+async function handleAnnouncementUpdate(supabase: Supa, payload: WebhookPayload): Promise<Response> {
+  const rec = payload.record;
+  const old = payload.old_record;
+  if (!rec || !old) return json({ skipped: "no_old_record" });
+  if (!rec.event_date || rec.event_date === old.event_date) return json({ skipped: "no_new_event_date" });
+  const houseId = String(rec.house_id ?? "");
+  if (!houseId) return json({ skipped: "no_house" });
+  const actorId = rec.updated_by ? String(rec.updated_by) : "";
+
+  const [{ data: house }, { data: members, error: mErr }] = await Promise.all([
+    supabase.from("houses").select("name").eq("id", houseId).maybeSingle(),
+    supabase.from("house_members").select("user_id").eq("house_id", houseId),
+  ]);
+  if (mErr) return json({ error: mErr.message }, 500);
+  let recipientIds = (members ?? []).map((m) => m.user_id as string).filter((id) => id !== actorId);
+  recipientIds = await filterByPrefs(supabase, recipientIds, PREF_KEY.announcements);
+  if (!recipientIds.length) return json({ push: 0 });
+  const { data: tokenRows } = await supabase.from("push_tokens").select("token").in("user_id", recipientIds);
+  const tokens = (tokenRows ?? []).map((t) => t.token as string);
+  if (!tokens.length) return json({ push: 0 });
+  const r = await sendPush(
+    supabase, tokens, house?.name ?? "הבית",
+    `האירוע "${String(rec.title ?? "")}" עודכן: ${fmtDate(rec.event_date)}`, "announcements",
+  );
+  return json({ push: r.sent, pushRemoved: r.removed });
+}
+
+// INSERT על issue_comments: Push ליוצר התקלה, לאחראי ולמי שהגיב קודם (חוץ מהמגיב). מכבד notify_prefs.issues.
+async function handleIssueComment(supabase: Supa, payload: WebhookPayload): Promise<Response> {
+  const rec = payload.record;
+  if (!rec) return json({ skipped: "no_record" });
+  const houseId = String(rec.house_id ?? "");
+  const issueId = String(rec.issue_id ?? "");
+  const authorId = String(rec.author_id ?? "");
+  if (!houseId || !issueId) return json({ skipped: "no_house" });
+
+  const [{ data: issue }, { data: prior }, { data: author }, { data: house }] = await Promise.all([
+    supabase.from("issues").select("title, created_by, assignee_id").eq("id", issueId).maybeSingle(),
+    supabase.from("issue_comments").select("author_id").eq("issue_id", issueId),
+    supabase.from("profiles").select("full_name").eq("id", authorId).maybeSingle(),
+    supabase.from("houses").select("name").eq("id", houseId).maybeSingle(),
+  ]);
+  if (!issue) return json({ skipped: "no_issue" });
+
+  const wanted = new Set<string>();
+  if (issue.created_by) wanted.add(String(issue.created_by));
+  if (issue.assignee_id) wanted.add(String(issue.assignee_id));
+  for (const p of prior ?? []) wanted.add(String(p.author_id));
+  wanted.delete(authorId);
+
+  // רק חברי הבית הנוכחיים שלא כיבו התראות תקלות
+  const { data: members } = await supabase
+    .from("house_members").select("user_id").eq("house_id", houseId).in("user_id", [...wanted]);
+  const recipients = await filterByPrefs(supabase, (members ?? []).map((m) => m.user_id as string), PREF_KEY.issues);
+  if (!recipients.length) return json({ push: 0 });
+  const { data: tokenRows } = await supabase.from("push_tokens").select("token").in("user_id", recipients);
+  const tokens = (tokenRows ?? []).map((t) => t.token as string);
+  if (!tokens.length) return json({ push: 0 });
+
+  const name = author?.full_name?.trim() || "דייר";
+  const text = String(rec.body ?? "").trim();
+  const short = text.length > 90 ? `${text.slice(0, 90)}…` : text;
+  const r = await sendPush(
+    supabase, tokens, house?.name ?? "הבית",
+    `${name} הגיב/ה על "${String(issue.title ?? "")}": ${short}`, "issues",
+  );
+  return json({ push: r.sent, pushRemoved: r.removed });
+}
+
 // opt-in: מקבלים רק מי שהפעיל במפורש (=== true); חסר = כבוי
 async function filterOptIn(supabase: Supa, ids: string[], key: string): Promise<string[]> {
   if (ids.length === 0) return ids;
@@ -396,6 +516,20 @@ Deno.serve(async (req) => {
     );
     return await handlePresenceUpdate(sb, payload);
   }
+  const service = () => createClient(
+    Deno.env.get("SUPABASE_URL")!,
+    Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!,
+    { auth: { persistSession: false, autoRefreshToken: false } },
+  );
+  if (payload.type === "DELETE" && (payload.table === "announcements" || payload.table === "car_reservations")) {
+    return await handleDeleteForReminders(service(), payload);
+  }
+  if (payload.type === "UPDATE" && payload.table === "announcements") {
+    return await handleAnnouncementUpdate(service(), payload);
+  }
+  if (payload.type === "INSERT" && payload.table === "issue_comments") {
+    return await handleIssueComment(service(), payload);
+  }
   if (payload.type !== "INSERT") return json({ skipped: "not_insert" });
   const table = payload.table as Table;
   if (!(table in ACTOR_COLUMN) || !payload.record) return json({ skipped: "unsupported_table" });
@@ -429,8 +563,13 @@ Deno.serve(async (req) => {
   const { data: tokenRows } = await supabase.from("push_tokens").select("token").in("user_id", recipientIds);
   const tokens = (tokenRows ?? []).map((t) => t.token as string);
   const push = buildPush(table, record, actorName);
+  // תקלה דחופה: כותרת בולטת וערוץ "urgent" (צליל והתראה חזקים יותר)
+  const urgent = table === "issues" && record.urgency === "urgent";
   const pushResult = tokens.length
-    ? await sendPush(supabase, tokens, houseName, push.body, push.screen)
+    ? await sendPush(
+      supabase, tokens, urgent ? `🚨 תקלה דחופה · ${houseName}` : houseName, push.body, push.screen,
+      urgent ? { channelId: "urgent" } : {},
+    )
     : { sent: 0, removed: 0 };
 
   // --- מייל (רק אם הוגדר Resend) ---

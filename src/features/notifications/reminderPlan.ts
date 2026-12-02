@@ -1,4 +1,4 @@
-export type ReminderScreen = 'car' | 'announcements';
+export type ReminderScreen = 'car' | 'announcements' | 'issues';
 
 export interface PlannedReminder {
   id: string;
@@ -20,6 +20,16 @@ export interface ReminderEvent {
   title: string;
   event_date: string | null;
 }
+
+export interface ReminderIssue {
+  id: string;
+  title: string;
+  created_at: string;
+}
+
+/** תקלה פתוחה: תזכורת שבועית (ב-09:00) מאז פתיחתה, ליוצר ולאחראי. */
+export const ISSUE_REMINDER_PERIOD_MS = 7 * 24 * 60 * 60 * 1000;
+export const ISSUE_REMINDER_HOUR = 9;
 
 export const RESERVATION_LEAD_MS = 30 * 60 * 1000;
 export const EVENT_LEAD_MS = 60 * 60 * 1000;
@@ -47,10 +57,12 @@ function eventReminderTime(iso: string): Date | null {
 export function planReminders(input: {
   reservations: ReminderReservation[];
   events: ReminderEvent[];
+  /** תקלות פתוחות של המשתמש (יוצר או אחראי), ללא סגורות/ארכיון */
+  issues?: ReminderIssue[];
   now: Date;
   max?: number;
 }): PlannedReminder[] {
-  const { reservations, events, now, max = MAX_REMINDERS } = input;
+  const { reservations, events, issues = [], now, max = MAX_REMINDERS } = input;
   const out: PlannedReminder[] = [];
 
   for (const r of reservations) {
@@ -77,6 +89,25 @@ export function planReminders(input: {
     out.push({ id: `reminder:event:${e.id}`, at, title: e.title, body: 'האירוע היום', screen: 'announcements' });
   }
 
+  for (const i of issues) {
+    const next = nextIssueReminder(i.created_at, now);
+    if (!next) continue;
+    out.push({ id: `reminder:issue:${i.id}`, at: next, title: 'תקלה פתוחה כבר שבוע', body: i.title, screen: 'issues' });
+  }
+
   out.sort((a, b) => a.at.getTime() - b.at.getTime() || a.id.localeCompare(b.id));
   return out.slice(0, Math.max(0, max));
+}
+
+/** מועד התזכורת השבועית הבא (09:00) אחרי `now`, או null אם התאריך לא תקין. התקלה נפתחה לפני שבוע לפחות. */
+export function nextIssueReminder(createdAt: string, now: Date): Date | null {
+  const created = new Date(createdAt).getTime();
+  if (Number.isNaN(created)) return null;
+  let n = Math.max(1, Math.floor((now.getTime() - created) / ISSUE_REMINDER_PERIOD_MS));
+  for (let guard = 0; guard < 4; guard++, n++) {
+    const base = new Date(created + n * ISSUE_REMINDER_PERIOD_MS);
+    const at = new Date(base.getFullYear(), base.getMonth(), base.getDate(), ISSUE_REMINDER_HOUR, 0, 0, 0);
+    if (at.getTime() > now.getTime()) return at;
+  }
+  return null;
 }

@@ -8,7 +8,7 @@ import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { supabase } from '@/lib/supabase';
 import { useProfile, useSession } from '@/lib/session';
 import { mergePrefs } from './mergePrefs';
-import { planReminders, type ReminderEvent, type ReminderReservation } from './reminderPlan';
+import { planReminders, type ReminderEvent, type ReminderIssue, type ReminderReservation } from './reminderPlan';
 
 const PREFIX = 'reminder:';
 const WINDOW_MS = 7 * 24 * 60 * 60 * 1000;
@@ -21,6 +21,7 @@ function supported() {
 interface ReminderData {
   reservations: ReminderReservation[];
   events: ReminderEvent[];
+  issues: ReminderIssue[];
 }
 
 /** מבטל תזכורות מתוזמנות (מזהה שמתחיל ב-reminder:) שאינן ב-keep. */
@@ -75,7 +76,7 @@ export function useReminders(enabled: boolean) {
       // אירוע ללא שעה נשמר בחצות ועלול להיות כבר "בעבר" היום, אבל התזכורת שלו ב-09:00: מתחילים מתחילת היום
       const dayStart = new Date(from.getFullYear(), from.getMonth(), from.getDate());
       const to = new Date(from.getTime() + WINDOW_MS);
-      const [cars, anns] = await Promise.all([
+      const [cars, anns, iss] = await Promise.all([
         supabase.from('car_reservations').select('id, starts_at, ends_at, purpose')
           .eq('house_id', houseId!).eq('user_id', uid!)
           .gte('starts_at', from.toISOString()).lte('starts_at', to.toISOString()),
@@ -83,10 +84,17 @@ export function useReminders(enabled: boolean) {
           .eq('house_id', houseId!)
           .gte('event_date', new Date(dayStart.getTime() - 24 * 60 * 60 * 1000).toISOString())
           .lte('event_date', to.toISOString()),
+        // תקלות פתוחות שלי (יוצר או אחראי); ארכיון מסונן בצד הלקוח כי העמודה נוספה במיגרציה מאוחרת
+        supabase.from('issues').select('*')
+          .eq('house_id', houseId!).neq('status', 'closed')
+          .or(`created_by.eq.${uid},assignee_id.eq.${uid}`),
       ]);
       if (cars.error) throw cars.error;
       if (anns.error) throw anns.error;
-      return { reservations: (cars.data ?? []) as ReminderReservation[], events: (anns.data ?? []) as ReminderEvent[] };
+      const issues = ((iss.data ?? []) as (ReminderIssue & { archived_at?: string | null })[])
+        .filter((i) => !i.archived_at)
+        .map(({ id, title, created_at }) => ({ id, title, created_at }));
+      return { reservations: (cars.data ?? []) as ReminderReservation[], events: (anns.data ?? []) as ReminderEvent[], issues };
     },
   });
   const data = query.data;
@@ -101,7 +109,7 @@ export function useReminders(enabled: boolean) {
     const unsub = qc.getQueryCache().subscribe((event) => {
       if (event.type !== 'updated' || event.action.type !== 'success') return;
       const root = String(event.query.queryKey[0]);
-      if (root !== 'announcements' && root !== 'car') return;
+      if (root !== 'announcements' && root !== 'car' && root !== 'issues') return;
       if (timer) clearTimeout(timer);
       timer = setTimeout(() => { refetch().catch(() => {}); }, 1500);
     });

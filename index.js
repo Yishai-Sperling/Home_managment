@@ -1,4 +1,5 @@
-// נקודת הכניסה: קודם מגדירים את משימות הרקע (גיאופנסינג וווידג'טים), ואז טוענים את Expo Router.
+// נקודת הכניסה: קודם מגדירים את משימות הרקע (גיאופנסינג, ווידג'טים וביטול תזכורות), ואז טוענים את Expo Router.
 import './src/features/geofence/task';
 import './src/features/widgets/register';
+import './src/features/notifications/reminderTask';
 import 'expo-router/entry';

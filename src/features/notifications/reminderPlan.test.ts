@@ -1,5 +1,5 @@
 import { describe, expect, it } from '@jest/globals';
-import { planReminders } from './reminderPlan';
+import { nextIssueReminder, planReminders } from './reminderPlan';
 
 const now = new Date(2026, 0, 5, 8, 0, 0);
 const res = (id: string, start: Date, mins = 60, purpose: string | null = null) => ({
@@ -59,5 +59,26 @@ describe('planReminders', () => {
     const b = planReminders({ reservations: [...rows].reverse(), events: [], now });
     expect(a.map((p) => p.id)).toEqual(['reminder:car:occ1', 'reminder:car:occ2', 'reminder:car:occ3']);
     expect(b).toEqual(a);
+  });
+});
+
+describe('issue reminders', () => {
+  it('schedules the first weekly reminder at 09:00, one week after the issue was opened', () => {
+    const created = new Date(2026, 0, 1, 15, 30).toISOString();
+    const at = nextIssueReminder(created, now)!;
+    expect(at.getFullYear()).toBe(2026);
+    expect([at.getMonth(), at.getDate(), at.getHours(), at.getMinutes()]).toEqual([0, 8, 9, 0]);
+  });
+  it('moves to the next week once this week reminder has passed', () => {
+    const created = new Date(2025, 11, 29, 9, 0).toISOString(); // שבוע בדיוק לפני 5.1 + יום
+    const at = nextIssueReminder(created, new Date(2026, 0, 5, 10, 0))!;
+    expect(at.getTime()).toBeGreaterThan(new Date(2026, 0, 5, 10, 0).getTime());
+    expect(at.getHours()).toBe(9);
+  });
+  it('rejects invalid dates and plans issue reminders alongside others', () => {
+    expect(nextIssueReminder('nope', now)).toBeNull();
+    const out = planReminders({ reservations: [], events: [], now, issues: [{ id: 'i1', title: 'ברז מטפטף', created_at: new Date(2026, 0, 1).toISOString() }] });
+    expect(out).toHaveLength(1);
+    expect(out[0]).toMatchObject({ id: 'reminder:issue:i1', screen: 'issues', title: 'תקלה פתוחה כבר שבוע', body: 'ברז מטפטף' });
   });
 });

@@ -6,7 +6,8 @@ import { fetchMembersDirectory } from '@/lib/members';
 import { useRealtimeInvalidate } from '@/lib/realtime';
 import { supabase } from '@/lib/supabase';
 import { useCurrentHouseId, useSession } from '@/lib/session';
-import type { HouseMember, Issue, IssueCategory, IssueStatus, IssueUrgency } from '@/types/database';
+import { uuid } from '@/lib/uuid';
+import type { HouseMember, Issue, IssueCategory, IssueComment, IssueStatus, IssueUrgency } from '@/types/database';
 import { filterIssues, issueImagePath, sortIssues, type IssueFilter } from './helpers';
 
 const key = (houseId: string | null) => ['issues', houseId] as const;
@@ -101,7 +102,10 @@ function usePatchIssue<V extends { id: string }>(patchOf: (v: V) => Partial<Issu
       qc.setQueryData<Issue[]>(key(houseId), (old) => (old ?? []).map((i) => (i.id === v.id ? { ...i, ...patchOf(v) } : i)));
       return { prev };
     },
-    onError: (_e, _v, ctx) => qc.setQueryData(key(houseId), ctx?.prev),
+    onError: (e, _v, ctx) => {
+      qc.setQueryData(key(houseId), ctx?.prev);
+      Alert.alert('העדכון נכשל', e instanceof Error ? e.message : 'נסו שוב');
+    },
     onSettled: () => qc.invalidateQueries({ queryKey: key(houseId) }),
   });
 }
@@ -116,6 +120,10 @@ export const useUpdateIssue = () =>
 
 export const useAssignIssue = () =>
   usePatchIssue<{ id: string; assignee_id: string | null }>((v) => ({ assignee_id: v.assignee_id }));
+
+/** מעביר תקלה לארכיון (מחיקה רכה). */
+export const useArchiveIssue = () =>
+  usePatchIssue<{ id: string; archived: boolean }>((v) => ({ archived_at: v.archived ? new Date().toISOString() : null }));
 
 export function useDeleteIssue() {
   const houseId = useCurrentHouseId();
@@ -171,3 +179,100 @@ export function useIssueHouseMembers() {
 }
 
 export const memberName = (m?: HouseMember | null) => m?.profile?.full_name || 'דייר';
+
+// ───────── הערות על תקלה ─────────
+
+export function useIssueComments(issueId: string | null) {
+  const houseId = useCurrentHouseId();
+  useRealtimeInvalidate('issue_comments', houseId, ['issue-comments', issueId]);
+  return useQuery({
+    queryKey: ['issue-comments', issueId],
+    enabled: !!issueId && !!houseId,
+    queryFn: async () => {
+      const { data, error } = await supabase
+        .from('issue_comments').select('*').eq('issue_id', issueId!).order('created_at');
+      if (error) throw error;
+      return data as IssueComment[];
+    },
+  });
+}
+
+/** מספר ההערות לכל תקלה בבית (להצגת 💬 ברשימה). */
+export function useIssueCommentCounts() {
+  const houseId = useCurrentHouseId();
+  useRealtimeInvalidate('issue_comments', houseId, ['issue-comment-counts', houseId]);
+  return useQuery({
+    queryKey: ['issue-comment-counts', houseId],
+    enabled: !!houseId,
+    queryFn: async () => {
+      const { data, error } = await supabase.from('issue_comments').select('issue_id').eq('house_id', houseId!);
+      if (error) throw error;
+      const counts = new Map<string, number>();
+      for (const r of data ?? []) counts.set(r.issue_id as string, (counts.get(r.issue_id as string) ?? 0) + 1);
+      return counts;
+    },
+    // הטבלה אולי עוד לא קיימת (לפני הרצת מיגרציה 0015): לא מציגים שגיאה, פשוט בלי מספרים
+    retry: false,
+  });
+}
+
+export function useAddIssueComment(issueId: string) {
+  const houseId = useCurrentHouseId();
+  const { session } = useSession();
+  const qc = useQueryClient();
+  const k = ['issue-comments', issueId] as const;
+  return useMutation({
+    mutationFn: async (v: { id: string; body: string }) => {
+      const { error } = await supabase
+        .from('issue_comments')
+        .insert({ id: v.id, issue_id: issueId, house_id: houseId!, author_id: session!.user.id, body: v.body });
+      if (error) throw error;
+    },
+    onMutate: async (v) => {
+      await qc.cancelQueries({ queryKey: k });
+      const prev = qc.getQueryData<IssueComment[]>(k);
+      const optimistic: IssueComment = {
+        id: v.id, issue_id: issueId, house_id: houseId!, author_id: session!.user.id, body: v.body, created_at: new Date().toISOString(),
+      };
+      qc.setQueryData<IssueComment[]>(k, (old) => [...(old ?? []), optimistic]);
+      return { prev };
+    },
+    onError: (e, _v, ctx) => {
+      qc.setQueryData(k, ctx?.prev);
+      Alert.alert('שליחת ההערה נכשלה', e instanceof Error ? e.message : 'נסו שוב');
+    },
+    onSettled: () => {
+      qc.invalidateQueries({ queryKey: k });
+      qc.invalidateQueries({ queryKey: ['issue-comment-counts', houseId] });
+    },
+  });
+}
+
+export function useDeleteIssueComment(issueId: string) {
+  const houseId = useCurrentHouseId();
+  const qc = useQueryClient();
+  const k = ['issue-comments', issueId] as const;
+  return useMutation({
+    mutationFn: async (id: string) => {
+      const { data, error } = await supabase.from('issue_comments').delete().eq('id', id).select('id');
+      if (error) throw error;
+      if (!data || data.length === 0) throw new Error('לא ניתן למחוק את ההערה (אין הרשאה, או שהיא כבר נמחקה)');
+    },
+    onMutate: async (id) => {
+      await qc.cancelQueries({ queryKey: k });
+      const prev = qc.getQueryData<IssueComment[]>(k);
+      qc.setQueryData<IssueComment[]>(k, (old) => (old ?? []).filter((c) => c.id !== id));
+      return { prev };
+    },
+    onError: (e, _v, ctx) => {
+      qc.setQueryData(k, ctx?.prev);
+      Alert.alert('המחיקה נכשלה', e instanceof Error ? e.message : 'נסו שוב');
+    },
+    onSettled: () => {
+      qc.invalidateQueries({ queryKey: k });
+      qc.invalidateQueries({ queryKey: ['issue-comment-counts', houseId] });
+    },
+  });
+}
+
+export const newCommentId = uuid;

@@ -38,6 +38,12 @@ export async function registerForPush(userId: string): Promise<void> {
         importance: AndroidImportance.HIGH,
         vibrationPattern: [0, 200, 100, 200],
       });
+      // ערוץ לתקלות דחופות: התראה בולטת יותר (השרת שולח אליו תקלות בדחיפות "דחוף")
+      await Notifications.setNotificationChannelAsync('urgent', {
+        name: 'תקלות דחופות',
+        importance: AndroidImportance.MAX,
+        vibrationPattern: [0, 400, 200, 400, 200, 400],
+      });
     }
 
     let { status } = await Notifications.getPermissionsAsync();

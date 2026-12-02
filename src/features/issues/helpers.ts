@@ -1,12 +1,15 @@
 import type { HouseMember, Issue, IssueCategory, IssueStatus, IssueUrgency } from '@/types/database';
 
-export type IssueFilter = IssueStatus | 'all';
+export type IssueFilter = IssueStatus | 'all' | 'archived';
 
 const urgencyRank: Record<IssueUrgency, number> = { urgent: 0, normal: 1, low: 2 };
 const statusRank: Record<IssueStatus, number> = { open: 0, in_progress: 1, closed: 2 };
 
+/** תקלות בארכיון מוצגות רק במסנן "ארכיון"; בכל מסנן אחר (וגם בדשבורד) הן מוסתרות. */
 export function filterIssues(list: Issue[], filter: IssueFilter): Issue[] {
-  return filter === 'all' ? list : list.filter((i) => i.status === filter);
+  if (filter === 'archived') return list.filter((i) => !!i.archived_at);
+  const active = list.filter((i) => !i.archived_at);
+  return filter === 'all' ? active : active.filter((i) => i.status === filter);
 }
 
 /** פתוחות קודם, אחר כך לפי דחיפות, ואז חדש קודם. */

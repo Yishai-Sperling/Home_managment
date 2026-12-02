@@ -136,6 +136,18 @@ export interface Issue {
   assignee_id: string | null;
   created_by: string;
   created_at: string;
+  /** מועבר לארכיון (מחיקה רכה). חסר/null = פעילה. */
+  archived_at?: string | null;
+}
+
+/** הערה על תקלה. */
+export interface IssueComment {
+  id: string;
+  issue_id: string;
+  house_id: string;
+  author_id: string;
+  body: string;
+  created_at: string;
 }
 
 export type HouseInfoKind = 'text' | 'wifi' | 'phone' | 'code' | 'link';

@@ -14,15 +14,17 @@ import { radius, spacing, useTheme, type Colors } from '@/theme';
 import { issueCategoryLabels, issueStatusLabels, issueUrgencyLabels } from '@/lib/labels';
 import type { Issue, IssueCategory, IssueStatus, IssueUrgency } from '@/types/database';
 import {
-  memberName, useAssignIssue, useDeleteIssue, useIssueHouseMembers, useIssueImageUrl, useIssues,
-  useReportIssue, useUpdateIssue, useUpdateIssueStatus,
+  memberName, newCommentId, useAddIssueComment, useArchiveIssue, useAssignIssue, useDeleteIssue, useDeleteIssueComment,
+  useIssueCommentCounts, useIssueComments, useIssueHouseMembers, useIssueImageUrl, useIssues, useReportIssue, useUpdateIssue, useUpdateIssueStatus,
 } from './hooks';
+import { relativeTime } from '@/features/dashboard/summary';
 import { canDeleteIssue, canEditIssue, formToIssueFields, issueToForm, memberNameMap, type IssueFilter, type IssueForm } from './helpers';
 
 const categories = Object.keys(issueCategoryLabels) as IssueCategory[];
 const urgencies: IssueUrgency[] = ['low', 'normal', 'urgent'];
 const statuses: IssueStatus[] = ['open', 'in_progress', 'closed'];
-const filters: IssueFilter[] = ['all', ...statuses];
+const filters: IssueFilter[] = ['all', ...statuses, 'archived'];
+const filterLabel = (f: IssueFilter) => (f === 'all' ? 'הכל' : f === 'archived' ? 'ארכיון' : issueStatusLabels[f]);
 
 function urgencyColors(u: IssueUrgency, c: Colors) {
   return { urgent: [c.danger, '#fff'], normal: [c.warningSoft, c.warning], low: [c.surfaceAlt, c.textMuted] }[u];
@@ -46,6 +48,7 @@ export default function IssuesScreen() {
   const { data, isLoading, refetch, isRefetching } = useIssues(filter);
   const motion = useListMotion(!isLoading);
   const members = useIssueHouseMembers().data ?? [];
+  const commentCounts = useIssueCommentCounts().data;
   const [reporting, setReporting] = useState(false);
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [editingId, setEditingId] = useState<string | null>(null);
@@ -62,7 +65,7 @@ export default function IssuesScreen() {
       </View>
       <View style={{ flexDirection: 'row', gap: spacing.sm, marginBottom: spacing.md }}>
         {filters.map((f) => (
-          <Chip key={f} label={f === 'all' ? 'הכל' : issueStatusLabels[f]} selected={filter === f} onPress={() => { Haptics.selectionAsync().catch(() => {}); setFilter(f); }} />
+          <Chip key={f} label={filterLabel(f)} selected={filter === f} onPress={() => { Haptics.selectionAsync().catch(() => {}); setFilter(f); }} />
         ))}
       </View>
       <FlatList
@@ -71,7 +74,7 @@ export default function IssuesScreen() {
         refreshing={isRefetching}
         onRefresh={refetch}
         contentContainerStyle={{ gap: spacing.md, paddingBottom: 120 }}
-        ListEmptyComponent={isLoading ? undefined : <EmptyState title="אין תקלות" hint="הכל תקין בבית" />}
+        ListEmptyComponent={isLoading ? undefined : <EmptyState title={filter === 'archived' ? 'הארכיון ריק' : 'אין תקלות'} hint={filter === 'archived' ? 'תקלות שהועברו לארכיון יופיעו כאן' : 'הכל תקין בבית'} />}
         renderItem={({ item: i }) => {
           const assignee = members.find((m) => m.user_id === i.assignee_id);
           return (
@@ -90,6 +93,7 @@ export default function IssuesScreen() {
                     {assignee ? <Avatar name={memberName(assignee)} id={assignee.user_id} size={22} /> : null}
                     {assignee ? <Text variant="small" muted>👤 {memberName(assignee)}</Text> : null}
                     {i.image_path ? <Text variant="small" muted>📷 תמונה</Text> : null}
+                    {commentCounts?.get(i.id) ? <Text variant="small" muted>💬 {commentCounts.get(i.id)}</Text> : null}
                   </View>
                 </Card>
               </Pressable>
@@ -232,12 +236,20 @@ function DetailModal({ issue, onClose, onEdit }: { issue: Issue | null; onClose:
   const setStatus = useUpdateIssueStatus();
   const assign = useAssignIssue();
   const del = useDeleteIssue();
+  const archive = useArchiveIssue();
   const img = useIssueImageUrl(issue?.image_path ?? null);
   const [imgFailed, setImgFailed] = useState(false);
 
+  const confirmArchive = () => {
+    if (!issue) return;
+    Alert.alert('העברה לארכיון', `להעביר את "${issue.title}" לארכיון? אפשר לשחזר אותה משם.`, [
+      { text: 'ביטול', style: 'cancel' },
+      { text: 'העבר לארכיון', onPress: () => { archive.mutate({ id: issue.id, archived: true }); onClose(); } },
+    ]);
+  };
   const confirmDelete = () => {
     if (!issue) return;
-    Alert.alert('מחיקת תקלה', `למחוק את "${issue.title}"?`, [
+    Alert.alert('מחיקה לצמיתות', `למחוק את "${issue.title}" לצמיתות? אי אפשר לשחזר.`, [
       { text: 'ביטול', style: 'cancel' },
       { text: 'מחק', style: 'destructive', onPress: () => { del.mutate(issue); onClose(); } },
     ]);
@@ -245,9 +257,9 @@ function DetailModal({ issue, onClose, onEdit }: { issue: Issue | null; onClose:
 
   return (
     <Modal visible={!!issue} animationType="slide" presentationStyle="pageSheet" onRequestClose={onClose}>
-      <View style={{ flex: 1, backgroundColor: colors.bg }}>
+      <KeyboardAvoidingView behavior="padding" style={{ flex: 1, backgroundColor: colors.bg }}>
         {issue ? (
-          <ScrollView contentContainerStyle={{ padding: spacing.lg, gap: spacing.lg }}>
+          <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={{ padding: spacing.lg, gap: spacing.lg }}>
             <View style={{ flexDirection: 'row', gap: spacing.sm }}>
               <Badge label={issueUrgencyLabels[issue.urgency]} colors={urgencyColors(issue.urgency, colors)} />
               <Badge label={issueCategoryLabels[issue.category]} colors={[colors.primarySoft, colors.primary]} />
@@ -289,11 +301,69 @@ function DetailModal({ issue, onClose, onEdit }: { issue: Issue | null; onClose:
               </View>
             </View>
             {canEditIssue(issue, session?.user.id, isAdmin) ? <Button title="ערוך" variant="secondary" onPress={onEdit} /> : null}
-            {canDeleteIssue(issue, session?.user.id, isAdmin) ? <Button title="מחק תקלה" variant="danger" onPress={confirmDelete} /> : null}
+            <Comments issueId={issue.id} />
+            {canDeleteIssue(issue, session?.user.id, isAdmin) ? (
+              issue.archived_at ? (
+                <>
+                  <Button title="שחזר מהארכיון" variant="secondary" onPress={() => { archive.mutate({ id: issue.id, archived: false }); onClose(); }} />
+                  <Button title="מחק לצמיתות" variant="danger" onPress={confirmDelete} />
+                </>
+              ) : <Button title="העבר לארכיון" variant="danger" onPress={confirmArchive} />
+            ) : null}
             <Button title="סגור" variant="secondary" onPress={onClose} />
           </ScrollView>
         ) : null}
-      </View>
+      </KeyboardAvoidingView>
     </Modal>
+  );
+}
+
+function Comments({ issueId }: { issueId: string }) {
+  const { session } = useSession();
+  const isAdmin = useIsAdmin();
+  const { colors } = useTheme();
+  const names = memberNameMap(useIssueHouseMembers().data ?? []);
+  const comments = useIssueComments(issueId);
+  const add = useAddIssueComment(issueId);
+  const del = useDeleteIssueComment(issueId);
+  const [text, setText] = useState('');
+  const send = () => {
+    const body = text.trim();
+    if (!body) return;
+    Haptics.selectionAsync().catch(() => {});
+    add.mutate({ id: newCommentId(), body });
+    setText('');
+  };
+  return (
+    <View style={{ gap: spacing.sm }}>
+      <Text variant="label" muted>הערות</Text>
+      {comments.isError ? <Text variant="small" muted>לא ניתן לטעון הערות כרגע</Text> : null}
+      {(comments.data ?? []).map((c) => {
+        const mine = c.author_id === session?.user.id;
+        return (
+          <View key={c.id} style={{ flexDirection: 'row', gap: spacing.sm, alignItems: 'flex-start' }}>
+            <Avatar name={names.get(c.author_id)} id={c.author_id} size={26} />
+            <View style={{ flex: 1, backgroundColor: colors.surfaceAlt, borderRadius: radius.md, padding: spacing.sm, gap: 2 }}>
+              <View style={{ flexDirection: 'row', justifyContent: 'space-between' }}>
+                <Text variant="small" style={{ fontWeight: '700' }}>{names.get(c.author_id) ?? 'דייר'}</Text>
+                <Text variant="small" muted>{relativeTime(c.created_at)}</Text>
+              </View>
+              <Text>{c.body}</Text>
+              {mine || isAdmin ? (
+                <Pressable hitSlop={8} accessibilityLabel="מחק הערה" onPress={() => del.mutate(c.id)}>
+                  <Text variant="small" muted>מחק</Text>
+                </Pressable>
+              ) : null}
+            </View>
+          </View>
+        );
+      })}
+      <View style={{ flexDirection: 'row', gap: spacing.sm, alignItems: 'flex-end' }}>
+        <View style={{ flex: 1 }}>
+          <Input value={text} onChangeText={setText} placeholder="הוסיפו הערה..." multiline maxLength={1000} />
+        </View>
+        <Button title="שלח" onPress={send} disabled={!text.trim()} style={{ paddingVertical: 12 }} />
+      </View>
+    </View>
   );
 }

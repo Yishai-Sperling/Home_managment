@@ -104,3 +104,17 @@ psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f supabase/tests/rls.sql
 1. **SQL Editor:** הריצו את `migrations/0014_presence_auto.sql`. בלי שום עריכה, בטוח להרצה חוזרת.
 2. **מה חדש:** עמודה `house_members.presence_auto` (ברירת מחדל `false`) והחתימה החדשה `set_presence(p_house uuid, p_status text, p_eta timestamptz default null, p_auto boolean default false)`; הפונקציה הישנה בשלושה ארגומנטים נמחקת. `p_auto = true` מסמן שהעדכון הגיע מהגדר האוטומטית; השמטה או סטטוס `null` מאפסים אותו.
 3. **בדיקות:** `tests/presence_auto.sql` (אחרי 0001–0014 והסטאב, כמו ב-`presence_webhook.sql`).
+
+## מיגרציה 0015: שדרוגי תקלות והתראות
+
+מריצים ב-SQL Editor את `migrations/0015_issues_upgrades.sql` (בלי עריכה, בטוח להרצה חוזרת), ואז מדביקים מחדש את `functions/notify-house/index.ts` ופורסים.
+
+מה זה מוסיף:
+- **ארכיון תקלות** (`issues.archived_at`): "העבר לארכיון" במקום מחיקה, עם שחזור ומחיקה לצמיתות מהארכיון.
+- **הערות על תקלה** (`issue_comments`): הרשאות לפי בית, realtime והתראה ליוצר, לאחראי ולמגיבים קודמים.
+- **עדכון אירוע:** התראה לדיירים כשתאריך האירוע משתנה (`announcements.updated_by`).
+- **ביטול תזכורות:** כשמוחקים אירוע או שריון, הפונקציה שולחת הודעה שקטה והתזכורת המקומית בטלפונים מתבטלת (גם כשהאפליקציה סגורה, כל עוד המערכת מעבירה את ההודעה).
+- **תקלה דחופה:** התראה בולטת בערוץ `urgent` עם כותרת "🚨 תקלה דחופה".
+- **תזכורת שבועית** (מקומית, באפליקציה) לתקלה פתוחה של היוצר או האחראי.
+
+הטריגרים החדשים מעתיקים כתובת וסוד מהטריגר `notify_house_webhook` של `shopping_items`, כמו ב-0011.
