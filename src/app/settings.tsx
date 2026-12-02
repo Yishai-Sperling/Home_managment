@@ -2,6 +2,7 @@ import React, { useState } from 'react';
 import { Alert, KeyboardAvoidingView, Linking, Platform, Pressable, ScrollView, Share, Switch, View } from 'react-native';
 import { router } from 'expo-router';
 import * as Haptics from 'expo-haptics';
+import * as Updates from 'expo-updates';
 import { Ionicons } from '@expo/vector-icons';
 import Animated, { FadeIn, FadeInDown, FadeOut, LinearTransition, useAnimatedStyle, useSharedValue, withTiming } from 'react-native-reanimated';
 import { Button, Card, Input, Screen, Text, useScreenPadding } from '@/components/ui';
@@ -41,6 +42,18 @@ function Section({ title, delay = 0, children }: { title: string; delay?: number
 }
 
 export { ErrorBoundary } from 'expo-router';
+
+/** איזה קוד רץ עכשיו: עדכון OTA (קוד + תאריך) או הגרסה המובנית. עוזר לוודא שעדכון הוחל. */
+function versionLabel() {
+  try {
+    if (Updates.isEmbeddedLaunch || !Updates.updateId) return 'גרסה מובנית (ללא עדכון)';
+    const at = Updates.createdAt;
+    const when = at ? `${at.getDate()}/${at.getMonth() + 1} ${String(at.getHours()).padStart(2, '0')}:${String(at.getMinutes()).padStart(2, '0')}` : '';
+    return `עדכון ${Updates.updateId.slice(0, 8)}${when ? ` · ${when}` : ''}`;
+  } catch {
+    return '';
+  }
+}
 
 export default function SettingsScreen() {
   const pad = useScreenPadding();
@@ -317,6 +330,8 @@ export default function SettingsScreen() {
             </Card>
           </Section>
         ) : null}
+
+        <Text variant="small" muted style={{ textAlign: 'center' }}>{versionLabel()}</Text>
       </ScrollView>
       </KeyboardAvoidingView>
     </Screen>
