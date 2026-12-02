@@ -1,7 +1,10 @@
 import React, { createContext, useContext, useEffect, useState } from 'react';
 import type { Session } from '@supabase/supabase-js';
 import { useQuery } from '@tanstack/react-query';
+import { Platform } from 'react-native';
 import { clearPersistedCache } from '@/lib/queryClient';
+import { clearCache as clearWidgetCache } from '@/features/widgets/data';
+import { refreshWidgets } from '@/features/widgets/handler';
 import { supabase } from '@/lib/supabase';
 import type { Profile } from '@/types/database';
 
@@ -13,7 +16,11 @@ export function SessionProvider({ children }: { children: React.ReactNode }) {
   useEffect(() => {
     supabase.auth.getSession().then(({ data }) => setState({ session: data.session, loading: false }));
     const { data: sub } = supabase.auth.onAuthStateChange((event, session) => {
-      if (event === 'SIGNED_OUT') clearPersistedCache();
+      if (event === 'SIGNED_OUT') {
+        clearPersistedCache();
+        // הווידג'טים לא ימשיכו להציג נתוני בית אחרי התנתקות
+        if (Platform.OS === 'android') clearWidgetCache().then(() => refreshWidgets());
+      }
       setState({ session, loading: false });
     });
     return () => sub.subscription.unsubscribe();

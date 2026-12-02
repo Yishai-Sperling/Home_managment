@@ -11,7 +11,9 @@ export function useWidgetSync(enabled: boolean) {
   const qc = useQueryClient();
   useEffect(() => {
     if (!enabled || Platform.OS !== 'android') return;
-    refreshWidgets(); // רענון אחד בפתיחה, כדי שווידג'טים קיימים יתעדכנו מיד
+    refreshWidgets(); // רענון בפתיחה, כדי שווידג'טים קיימים יתעדכנו מיד
+    // ורענון נוסף אחרי שבדיקת המיקום בפתיחה (איתור אוטומטי של "בבית") הספיקה להתעדכן בשרת
+    const late = setTimeout(() => { refreshWidgets(); }, 12000);
     let timer: ReturnType<typeof setTimeout> | undefined;
     const unsub = qc.getQueryCache().subscribe((event) => {
       if (event.type !== 'updated' || event.action.type !== 'success') return;
@@ -23,6 +25,6 @@ export function useWidgetSync(enabled: boolean) {
     // חזרה לאפליקציה (גם מהרקע) והתראה שהתקבלה, למשל "מישהו הגיע הביתה", מרעננות את הווידג'טים מיד
     const appSub = AppState.addEventListener('change', (state) => { if (state === 'active') refreshWidgets(); });
     const pushSub = Notifications.addNotificationReceivedListener(() => { refreshWidgets(); });
-    return () => { unsub(); appSub.remove(); pushSub.remove(); if (timer) clearTimeout(timer); };
+    return () => { unsub(); appSub.remove(); pushSub.remove(); if (timer) clearTimeout(timer); clearTimeout(late); };
   }, [enabled, qc]);
 }

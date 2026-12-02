@@ -49,6 +49,13 @@ export async function writeCache<T>(name: string, result: T) {
   try { await AsyncStorage.setItem(CACHE_PREFIX + name, JSON.stringify({ at: Date.now(), result })); } catch { /* לא קריטי */ }
 }
 
+export async function clearCache(name?: string) {
+  try {
+    const names = name ? [name] : ['ShoppingWidget', 'WhoIsHomeWidget'];
+    await Promise.all(names.map((n) => AsyncStorage.removeItem(CACHE_PREFIX + n)));
+  } catch { /* לא קריטי */ }
+}
+
 async function hasStoredSession(): Promise<boolean> {
   try {
     const keys = await AsyncStorage.getAllKeys();
