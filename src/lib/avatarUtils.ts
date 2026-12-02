@@ -47,11 +47,11 @@ export function assignAvatarColors(membersInJoinOrder: AvatarMember[]): Map<stri
   return out;
 }
 
-/** צבע טקסט קריא על רקע הצבע (כהה על צבעים בהירים כמו לבן או צהוב). */
+/** כיתוב האווטאר: תמיד לבן, חוץ מאווטאר לבן (מברשת לבנה) שבו כיתוב לבן לא היה נראה. */
 export function readableTextColor(hex: string): string {
   const n = parseInt(hex.slice(1), 16);
   const lum = (0.299 * ((n >> 16) & 255) + 0.587 * ((n >> 8) & 255) + 0.114 * (n & 255)) / 255;
-  return lum > 0.6 ? '#111827' : '#FFFFFF';
+  return lum > 0.92 ? '#111827' : '#FFFFFF';
 }
 
 // רישום גלובלי: מסכים ו-Avatar מקבלים את הצבע הייחודי, ווידג'טים (שרצים בלי React) משתמשים באותה פונקציה

@@ -55,10 +55,11 @@ describe('avatar helpers', () => {
       expect(Math.min(diff, 360 - diff)).toBeGreaterThanOrEqual(35);
     }
   });
-  it('picks a readable text color for light and dark backgrounds', () => {
-    expect(readableTextColor('#FFFFFF')).toBe('#111827');
-    expect(readableTextColor('#EAB308')).toBe('#111827');
-    expect(readableTextColor('#111827')).toBe('#FFFFFF');
+  it('uses white initials on every color except a white avatar', () => {
+    expect(readableTextColor('#84CC16')).toBe('#FFFFFF');
+    expect(readableTextColor('#EAB308')).toBe('#FFFFFF');
     expect(readableTextColor('#3B82F6')).toBe('#FFFFFF');
+    expect(readableTextColor('#111827')).toBe('#FFFFFF');
+    expect(readableTextColor('#FFFFFF')).toBe('#111827');
   });
 });
