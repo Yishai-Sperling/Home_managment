@@ -1,7 +1,7 @@
 import React from 'react';
 import { describe, expect, it } from '@jest/globals';
 import { palette } from '@/theme';
-import { ShoppingWidget, WhoIsHomeWidget, presenceMetrics } from './widgets';
+import { ShoppingWidget, WhoIsHomeWidget, formatTime, presenceMetrics } from './widgets';
 
 // buildWidgetTree אינו מיוצא מהחבילה, ולכן מיובא מנתיב הבנייה שלה (מה שהספרייה מריצה בפועל על הווידג'ט)
 // eslint-disable-next-line @typescript-eslint/no-require-imports
@@ -60,5 +60,12 @@ describe('widget trees', () => {
       expect(m.rows * m.cellH).toBeLessThanOrEqual(h);
       expect(m.shown).toBeGreaterThan(0);
     }
+  });
+  it('shows the last update time in the header', () => {
+    const at = new Date(2026, 0, 5, 13, 7).getTime();
+    expect(formatTime(at)).toBe('13:07');
+    expect(formatTime(undefined)).toBeNull();
+    const tree = buildWidgetTree(<ShoppingWidget c={palette.light} maxRows={3} updatedAt={at} result={{ state: 'ok', data: { total: 1, items: [{ name: 'חלב', quantity: null }] } }} />);
+    expect(texts(tree)).toContain('13:07');
   });
 });

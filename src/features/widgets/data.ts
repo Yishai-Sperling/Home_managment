@@ -29,18 +29,24 @@ export type WidgetData<T> =
 
 const CACHE_PREFIX = 'widget:cache:';
 
-/** עותק אחרון של הנתונים, כדי שהווידג'ט יוצג מיד (גם בהוספה חוזרת) ויתרענן אחר כך. */
-export async function readCache<T>(name: string): Promise<T | null> {
+export interface CachedWidget<T> { at: number; result: T }
+
+/** עותק אחרון של הנתונים (עם זמן השמירה), כדי שהווידג'ט יוצג מיד (גם בהוספה חוזרת) ויתרענן אחר כך. */
+export async function readCache<T>(name: string): Promise<CachedWidget<T> | null> {
   try {
     const raw = await AsyncStorage.getItem(CACHE_PREFIX + name);
-    return raw ? (JSON.parse(raw) as T) : null;
+    if (!raw) return null;
+    const parsed = JSON.parse(raw) as Partial<CachedWidget<T>> & { state?: string };
+    // תאימות לאחור: גרסה קודמת שמרה את התוצאה עצמה בלי זמן
+    if (parsed && typeof parsed.at === 'number' && parsed.result) return parsed as CachedWidget<T>;
+    return parsed && parsed.state ? { at: 0, result: parsed as unknown as T } : null;
   } catch {
     return null;
   }
 }
 
-export async function writeCache<T>(name: string, data: T) {
-  try { await AsyncStorage.setItem(CACHE_PREFIX + name, JSON.stringify(data)); } catch { /* לא קריטי */ }
+export async function writeCache<T>(name: string, result: T) {
+  try { await AsyncStorage.setItem(CACHE_PREFIX + name, JSON.stringify({ at: Date.now(), result })); } catch { /* לא קריטי */ }
 }
 
 async function hasStoredSession(): Promise<boolean> {

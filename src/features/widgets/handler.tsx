@@ -11,7 +11,7 @@ export const WIDGET_NAMES = { shopping: 'ShoppingWidget', presence: 'WhoIsHomeWi
 type Result = WidgetData<ShoppingSnapshot> | WidgetData<MemberSnapshot[]>;
 
 /** מצייר את הווידג'ט בגרסת בהיר וכהה מתוך תוצאה נתונה (טרייה, שמורה או "טוען"). */
-function draw(name: string, info: WidgetInfo, result: Result, opacity = 100) {
+function draw(name: string, info: WidgetInfo, result: Result, opacity = 100, updatedAt?: number) {
   const bg = opacity / 100;
   const height = info.height || 110;
   const width = info.width || 250;
@@ -19,14 +19,14 @@ function draw(name: string, info: WidgetInfo, result: Result, opacity = 100) {
     const maxRows = rowsForHeight(height, SHOPPING_ROW_DP, 48);
     const r = result as WidgetData<ShoppingSnapshot>;
     return {
-      light: <ShoppingWidget c={palette.light} result={r} maxRows={maxRows} bg={bg} />,
-      dark: <ShoppingWidget c={palette.dark} result={r} maxRows={maxRows} bg={bg} />,
+      light: <ShoppingWidget c={palette.light} result={r} maxRows={maxRows} bg={bg} updatedAt={updatedAt} />,
+      dark: <ShoppingWidget c={palette.dark} result={r} maxRows={maxRows} bg={bg} updatedAt={updatedAt} />,
     };
   }
   const r = result as WidgetData<MemberSnapshot[]>;
   return {
-    light: <WhoIsHomeWidget c={palette.light} result={r} width={width} height={height} bg={bg} />,
-    dark: <WhoIsHomeWidget c={palette.dark} result={r} width={width} height={height} bg={bg} />,
+    light: <WhoIsHomeWidget c={palette.light} result={r} width={width} height={height} bg={bg} updatedAt={updatedAt} />,
+    dark: <WhoIsHomeWidget c={palette.dark} result={r} width={width} height={height} bg={bg} updatedAt={updatedAt} />,
   };
 }
 
@@ -51,12 +51,12 @@ async function widgetTaskHandler(props: WidgetTaskHandlerProps) {
     // שלב 1: מציירים מיד את העותק השמור (או "טוען…"), כדי שהווידג'ט לא יישאר ריק
     const cached = await readCache<Result>(name);
     const opacity = await readOpacity();
-    props.renderWidget(draw(name, props.widgetInfo, cached ?? { state: 'loading' }, opacity));
+    props.renderWidget(draw(name, props.widgetInfo, cached?.result ?? { state: 'loading' }, opacity, cached?.at));
     // שלב 2: מביאים נתונים טריים ומציירים שוב
     const fresh = await fetchFresh(name);
     if (fresh.state === 'ok') await writeCache(name, fresh);
     // אם הרענון נכשל והיה עותק שמור, משאירים אותו במקום להציג שגיאה
-    if (!(fresh.state === 'error' && cached)) props.renderWidget(draw(name, props.widgetInfo, fresh, opacity));
+    if (!(fresh.state === 'error' && cached)) props.renderWidget(draw(name, props.widgetInfo, fresh, opacity, Date.now()));
   } catch (e) {
     try {
       props.renderWidget(errorWidget(e instanceof Error ? e.message : String(e)));
@@ -79,7 +79,7 @@ export async function refreshWidgets() {
           renderWidget: async (info) => {
             const fresh = await fetchFresh(widgetName);
             if (fresh.state === 'ok') await writeCache(widgetName, fresh);
-            return draw(widgetName, info, fresh, await readOpacity());
+            return draw(widgetName, info, fresh, await readOpacity(), Date.now());
           },
         }),
       ),

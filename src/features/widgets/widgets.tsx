@@ -20,6 +20,13 @@ export function withAlpha(color: string, alpha: number): Rgba {
 /** סימן כיוון (RLM) בתחילת טקסט, כדי שגם בטלפון עם שפה אנגלית העברית והמספרים יסודרו מימין לשמאל. */
 export const rtl = (t: string) => `\u200F${t}`;
 
+/** שעה מקומית בפורמט 13:05, או ריק אם אין זמן ידוע. */
+export function formatTime(at?: number): string | null {
+  if (!at) return null;
+  const d = new Date(at);
+  return `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`;
+}
+
 const stateText = (s: 'loading' | 'signed-out' | 'no-house' | 'error') =>
   s === 'loading' ? 'טוען…'
     : s === 'signed-out' ? 'פתח את האפליקציה כדי להתחבר'
@@ -38,7 +45,7 @@ function Card({ c, uri, bg = 1, center = false, children }: { c: Scheme; uri: st
   );
 }
 
-function Header({ c, title, pill }: { c: Scheme; title: string; pill?: string | null }) {
+function Header({ c, title, pill, time }: { c: Scheme; title: string; pill?: string | null; time?: string | null }) {
   // הווידג'ט מצויר משמאל לימין, לכן הכותרת בצד ימין והמונה בצד שמאל
   return (
     <FlexWidget style={{ width: 'match_parent', flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginBottom: 6 }}>
@@ -47,6 +54,7 @@ function Header({ c, title, pill }: { c: Scheme; title: string; pill?: string | 
           <TextWidget text={rtl(pill)} allowFontScaling={false} style={{ fontSize: 12, fontWeight: 'bold', color: hex(c.primary) }} />
         </FlexWidget>
       ) : <FlexWidget style={{ width: 1, height: 1 }} />}
+      {time ? <TextWidget text={time} allowFontScaling={false} style={{ fontSize: 10, color: hex(c.textMuted) }} /> : <FlexWidget style={{ width: 1, height: 1 }} />}
       <TextWidget text={rtl(title)} allowFontScaling={false} style={{ fontSize: 15, fontWeight: 'bold', color: hex(c.text) }} />
     </FlexWidget>
   );
@@ -58,7 +66,7 @@ function Note({ c, text }: { c: Scheme; text: string }) {
 
 export const SHOPPING_ROW_DP = 23;
 
-export function ShoppingWidget({ c, result, maxRows, bg = 1 }: { c: Scheme; result: WidgetData<ShoppingSnapshot>; maxRows: number; bg?: number }) {
+export function ShoppingWidget({ c, result, maxRows, bg = 1, updatedAt }: { c: Scheme; result: WidgetData<ShoppingSnapshot>; maxRows: number; bg?: number; updatedAt?: number }) {
   if (result.state !== 'ok') {
     return <Card c={c} bg={bg} uri="homemgmt://shopping"><Header c={c} title="קניות" /><Note c={c} text={stateText(result.state)} /></Card>;
   }
@@ -67,7 +75,7 @@ export function ShoppingWidget({ c, result, maxRows, bg = 1 }: { c: Scheme; resu
   const extra = total - shown.length;
   return (
     <Card c={c} bg={bg} uri="homemgmt://shopping">
-      <Header c={c} title="קניות" pill={String(total)} />
+      <Header c={c} title="קניות" pill={String(total)} time={formatTime(updatedAt)} />
       {shown.length === 0 ? <Note c={c} text="הרשימה ריקה 🎉" /> : null}
       {shown.map((it, i) => (
         <FlexWidget key={i} style={{ width: 'match_parent', flexDirection: 'row', alignItems: 'center', marginBottom: 3 }}>
@@ -115,7 +123,7 @@ export function presenceMetrics(width: number, height: number, count: number) {
   return { showHeader, bodyH, ...best };
 }
 
-export function WhoIsHomeWidget({ c, result, width, height, bg = 1 }: { c: Scheme; result: WidgetData<MemberSnapshot[]>; width: number; height: number; bg?: number }) {
+export function WhoIsHomeWidget({ c, result, width, height, bg = 1, updatedAt }: { c: Scheme; result: WidgetData<MemberSnapshot[]>; width: number; height: number; bg?: number; updatedAt?: number }) {
   if (result.state !== 'ok') {
     return <Card c={c} bg={bg} center uri="homemgmt://"><Header c={c} title="מי בבית" /><Note c={c} text={stateText(result.state)} /></Card>;
   }
@@ -131,7 +139,7 @@ export function WhoIsHomeWidget({ c, result, width, height, bg = 1 }: { c: Schem
   }
   return (
     <Card c={c} bg={bg} uri="homemgmt://">
-      {showHeader ? <Header c={c} title="מי בבית" pill={`${home} מתוך ${members.length}`} /> : null}
+      {showHeader ? <Header c={c} title="מי בבית" pill={`${home} מתוך ${members.length}`} time={formatTime(updatedAt)} /> : null}
       <FlexWidget style={{ width: 'match_parent', height: bodyH, flexDirection: 'column' }}>
         {grid.map((row, ri) => (
           <FlexWidget key={ri} style={{ width: 'match_parent', height: cellH, flexDirection: 'row', alignItems: 'center' }}>
