@@ -1,6 +1,6 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { effectivePresence, presenceText, sortByPresence } from '@/features/presence/helpers';
-import { avatarColor, initials } from '@/lib/avatarUtils';
+import { assignAvatarColors, initials } from '@/lib/avatarUtils';
 import { supabase } from '@/lib/supabase';
 import type { PresenceStatus } from '@/types/database';
 
@@ -109,6 +109,7 @@ export async function loadPresence(): Promise<WidgetData<MemberSnapshot[]>> {
     const ids = (members ?? []).map((m) => m.user_id as string);
     const { data: profs } = ids.length ? await supabase.from('profiles').select('id, full_name').in('id', ids) : { data: [] };
     const names = new Map((profs ?? []).map((p) => [p.id as string, ((p.full_name as string | null) ?? '').trim()]));
+    const colors = assignAvatarColors(ids); // אותם צבעים כמו באפליקציה (סדר הצטרפות)
     const sorted = sortByPresence(members ?? []);
     return {
       state: 'ok',
@@ -119,7 +120,7 @@ export async function loadPresence(): Promise<WidgetData<MemberSnapshot[]>> {
           id,
           name: full.split(/\s+/)[0] || 'דייר',
           initials: initials(full),
-          color: avatarColor(id),
+          color: colors.get(id) ?? '#4F46E5',
           status: effectivePresence(m),
           statusText: presenceText(m),
         };

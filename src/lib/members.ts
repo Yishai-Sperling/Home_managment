@@ -1,4 +1,5 @@
 import type { QueryClient } from '@tanstack/react-query';
+import { registerAvatarColors } from '@/lib/avatarUtils';
 import { supabase } from '@/lib/supabase';
 import type { HouseMember, Profile } from '@/types/database';
 
@@ -20,6 +21,7 @@ export function fetchMembersDirectory(qc: QueryClient, houseId: string, staleTim
       const { data, error } = await supabase.from('house_members').select('*').eq('house_id', houseId).order('joined_at');
       if (error) throw error;
       const members = (data ?? []) as HouseMember[];
+      registerAvatarColors(members.map((m) => m.user_id)); // צבע ייחודי לכל דייר, לפי סדר ההצטרפות
       const ids = members.map((m) => m.user_id);
       const { data: profs, error: e2 } = ids.length ? await supabase.from('profiles').select('*').in('id', ids) : { data: [], error: null };
       if (e2) throw e2;
