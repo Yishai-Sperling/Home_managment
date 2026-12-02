@@ -3,7 +3,7 @@ import { registerAvatarColors } from '@/lib/avatarUtils';
 
 interface DirectoryLike {
   members?: { user_id: string }[];
-  profiles?: { id: string; toothbrush_color?: string | null }[];
+  profiles?: { id: string; avatar_color?: string | null }[];
 }
 
 /**
@@ -17,8 +17,8 @@ export function watchMemberColors(cache: QueryCache): () => void {
     const dir = query.state.data as DirectoryLike | undefined;
     const members = dir?.members;
     if (!Array.isArray(members) || !members.length) return;
-    const brush = new Map((dir?.profiles ?? []).map((p) => [p.id, p.toothbrush_color ?? null]));
-    registerAvatarColors(members.map((m) => ({ id: m.user_id, brush: brush.get(m.user_id) ?? null })));
+    const chosen = new Map((dir?.profiles ?? []).map((p) => [p.id, p.avatar_color ?? null]));
+    registerAvatarColors(members.map((m) => ({ id: m.user_id, color: chosen.get(m.user_id) ?? null })));
   };
   cache.getAll().forEach(apply);
   return cache.subscribe((event) => { apply(event.query); });

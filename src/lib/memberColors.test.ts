@@ -12,20 +12,20 @@ describe('watchMemberColors', () => {
     expect(new Set(ids.map(avatarColor)).size).toBe(ids.length);
     stop();
   });
-  it('uses the toothbrush color chosen by a member and keeps others different from it', () => {
+  it('uses the avatar color chosen by a member and keeps others different from it', () => {
     const qc = new QueryClient();
     const stop = watchMemberColors(qc.getQueryCache());
     const ids = ['tb-1', 'tb-2', 'tb-3'];
     qc.setQueryData(['members-dir', 'h3'], {
       members: ids.map((user_id) => ({ user_id })),
-      profiles: [{ id: 'tb-2', toothbrush_color: '#8B5CF6' }],
+      profiles: [{ id: 'tb-2', avatar_color: '#8B5CF6' }],
     });
     expect(avatarColor('tb-2')).toBe('#8B5CF6');
     expect(new Set(ids.map(avatarColor)).size).toBe(3);
     // שינוי הבחירה מעדכן את הצבע
     qc.setQueryData(['members-dir', 'h3'], {
       members: ids.map((user_id) => ({ user_id })),
-      profiles: [{ id: 'tb-2', toothbrush_color: '#F97316' }],
+      profiles: [{ id: 'tb-2', avatar_color: '#F97316' }],
     });
     expect(avatarColor('tb-2')).toBe('#F97316');
     stop();

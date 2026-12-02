@@ -55,7 +55,7 @@ export function useSwitchHouse() {
   });
 }
 
-export type MemberWithProfile = HouseMember & { profile?: Pick<Profile, 'id' | 'full_name' | 'phone'> & { toothbrush_color?: string | null } };
+export type MemberWithProfile = HouseMember & { profile?: Pick<Profile, 'id' | 'full_name' | 'phone'> & { toothbrush_color?: string | null; avatar_color?: string | null } };
 
 export function useHouseMembers() {
   const houseId = useCurrentHouseId();

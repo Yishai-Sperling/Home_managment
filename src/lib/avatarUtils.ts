@@ -1,9 +1,9 @@
 // עזרים טהורים לאווטארים (בלי תלות ב-React Native), גם לווידג'טים.
 
-import { TOOTHBRUSH_COLORS, isBrushColor } from '@/features/house/toothbrushColors';
+import { TOOTHBRUSH_COLORS } from '@/features/house/toothbrushColors';
 
-// צבע האווטאר = צבע מברשת השיניים שהדייר בחר. מי שעוד לא בחר מקבל צבע אוטומטי שאף דייר בבית לא בחר.
-// סדר הצבעים האוטומטיים (אינדקסים בפלטת המברשות, בלי לבן) כך שהראשונים רחוקים מאוד בגוון:
+// צבע האווטאר: הצבע שהדייר בחר בהגדרות. מי שעוד לא בחר מקבל צבע אוטומטי שאף דייר בבית לא בחר.
+// הפלטה היא צבעי המברשות בלי לבן, בסדר (אינדקסים בפלטת המברשות) כך שהראשונים רחוקים מאוד בגוון:
 // אדום, כחול, ירוק, צהוב, סגול, ירוק בהיר, ורוד, טורקיז, כתום, תכלת, חום, אפור, שחור
 const AUTO_ORDER = [0, 7, 4, 2, 8, 3, 9, 5, 1, 6, 10, 11, 12];
 export const PALETTE = AUTO_ORDER.map((i) => TOOTHBRUSH_COLORS[i].hex.toUpperCase());
@@ -17,12 +17,29 @@ function hashColor(seed: string): string {
 
 export interface AvatarMember {
   id: string;
-  /** צבע מברשת השיניים שנבחר (אם נבחר) */
-  brush?: string | null;
+  /** הצבע שהדייר בחר לאווטאר (אם בחר) */
+  color?: string | null;
+}
+
+const PALETTE_SET = new Set(PALETTE);
+/** האם זה צבע תקף לאווטאר (מהפלטה). */
+export const isAvatarColor = (hex: string | null | undefined): hex is string => !!hex && PALETTE_SET.has(hex.toUpperCase());
+
+/** צבעים שדיירים אחרים בבית כבר בחרו: hex (באותיות קטנות) -> שם הדייר. */
+export function takenAvatarColors(
+  members: { user_id: string; profile?: { full_name: string | null; avatar_color?: string | null } }[],
+  myId: string | undefined,
+): Map<string, string> {
+  const taken = new Map<string, string>();
+  for (const m of members) {
+    const hex = m.profile?.avatar_color;
+    if (m.user_id !== myId && isAvatarColor(hex)) taken.set(hex.toLowerCase(), m.profile?.full_name?.trim().split(/\s+/)[0] || 'דייר');
+  }
+  return taken;
 }
 
 /**
- * צבע לכל דייר בבית. מי שבחר צבע מברשת מקבל אותו. השאר, לפי סדר ההצטרפות, מקבלים צבע אוטומטי
+ * צבע לכל דייר בבית. מי שבחר צבע מקבל אותו. השאר, לפי סדר ההצטרפות, מקבלים צבע אוטומטי
  * שאף אחד לא בחר (ושאף דייר אוטומטי אחר לא קיבל), כך שאין שני אווטארים באותו צבע (עד 13 דיירים).
  * סדר ההצטרפות והבחירות זהים בכל מכשיר, ולכן גם הצבעים.
  */
@@ -30,8 +47,8 @@ export function assignAvatarColors(membersInJoinOrder: AvatarMember[]): Map<stri
   const out = new Map<string, string>();
   const used = new Set<string>();
   for (const m of membersInJoinOrder) {
-    if (isBrushColor(m.brush)) {
-      const hex = m.brush.toUpperCase();
+    if (isAvatarColor(m.color)) {
+      const hex = m.color.toUpperCase();
       out.set(m.id, hex);
       used.add(hex);
     }
@@ -59,7 +76,7 @@ const registry = new Map<string, string>();
 let version = 0;
 const listeners = new Set<() => void>();
 
-/** נקרא כשרשימת הדיירים נטענת (לפי סדר ההצטרפות, עם צבעי המברשות). מעדכן את הצבעים ומרענן אווטארים שמוצגים. */
+/** נקרא כשרשימת הדיירים נטענת (לפי סדר ההצטרפות, עם הצבעים שנבחרו). מעדכן את הצבעים ומרענן אווטארים שמוצגים. */
 export function registerAvatarColors(membersInJoinOrder: AvatarMember[]) {
   let changed = false;
   assignAvatarColors(membersInJoinOrder).forEach((color, id) => {

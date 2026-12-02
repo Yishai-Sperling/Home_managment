@@ -13,13 +13,13 @@ describe('avatar helpers', () => {
     expect(avatarColor('abc')).toBe(avatarColor('abc'));
     expect(avatarColor('abc')).toMatch(/^#[0-9A-F]{6}$/);
   });
-  const m = (id: string, brush: string | null = null) => ({ id, brush });
+  const m = (id: string, color: string | null = null) => ({ id, color });
 
   it('gives every member without a chosen color a different color', () => {
     const ids = Array.from({ length: PALETTE.length }, (_, i) => m(`user-${i}`));
     expect(new Set(assignAvatarColors(ids).values()).size).toBe(ids.length);
   });
-  it('uses the toothbrush color as the avatar color', () => {
+  it('uses the chosen color as the avatar color', () => {
     const colors = assignAvatarColors([m('a', '#3b82f6'), m('b')]);
     expect(colors.get('a')).toBe('#3B82F6');
   });

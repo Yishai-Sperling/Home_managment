@@ -28,6 +28,8 @@ export interface Profile {
   notify_prefs: NotifyPrefs | null;
   /** צבע מברשת השיניים (#RRGGBB), או null אם לא נבחר */
   toothbrush_color: string | null;
+  /** צבע האווטאר שנבחר (#RRGGBB), או null (אוטומטי) */
+  avatar_color?: string | null;
   created_at: string;
 }
 
@@ -59,7 +61,7 @@ export interface HouseMember {
   presence_updated_at?: string | null;
   /** true אם העדכון האחרון הגיע מהזיהוי האוטומטי (גיאופנסינג): לא פג תוקף עד האירוע הבא */
   presence_auto?: boolean;
-  profile?: Pick<Profile, 'id' | 'full_name' | 'phone'> & { toothbrush_color?: string | null };
+  profile?: Pick<Profile, 'id' | 'full_name' | 'phone'> & { toothbrush_color?: string | null; avatar_color?: string | null };
 }
 
 export type ShoppingCategory = 'groceries' | 'cleaning' | 'pharmacy' | 'other';

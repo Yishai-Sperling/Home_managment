@@ -11,6 +11,8 @@ import { unregisterPush } from '@/features/notifications/registerPush';
 import { NOTIFY_PREF_LABELS, useNotifyPrefs } from '@/features/notifications/prefs';
 import { Avatar } from '@/components/Avatar';
 import { ToothbrushIcon, ToothbrushPicker, brushColorName, isBrushColor, takenByOthers, useSetToothbrushColor } from '@/features/house/toothbrush';
+import { AvatarColorPicker, useSetAvatarColor } from '@/features/house/avatarColor';
+import { takenAvatarColors } from '@/lib/avatarUtils';
 import { WidgetSettingsSection } from '@/features/widgets/WidgetSettingsSection';
 import { AutoPresenceSection } from '@/features/geofence/AutoPresenceSection';
 import { disableAutoPresence } from '@/features/geofence/service';
@@ -63,12 +65,15 @@ export default function SettingsScreen() {
   const { house, isAdmin } = useCurrentHouse();
   const members = useHouseMembers();
   const setBrush = useSetToothbrushColor();
+  const setAvatarColor = useSetAvatarColor();
   const [brushOpen, setBrushOpen] = useState(false);
   const chevron = useSharedValue(0);
   const chevronStyle = useAnimatedStyle(() => ({ transform: [{ rotate: `${chevron.value * 180}deg` }] }));
   const toggleBrush = (open: boolean) => { setBrushOpen(open); chevron.value = withTiming(open ? 1 : 0, { duration: 220 }); };
   const myBrush = members.data?.find((m) => m.user_id === session?.user.id)?.profile?.toothbrush_color ?? null;
   const takenBrush = takenByOthers(members.data ?? [], session?.user.id);
+  const myAvatarColor = members.data?.find((m) => m.user_id === session?.user.id)?.profile?.avatar_color ?? null;
+  const takenAvatar = takenAvatarColors(members.data ?? [], session?.user.id);
   const updateProfile = useUpdateProfile();
   const removeMember = useRemoveMember();
   const leave = useLeaveHouse();
@@ -191,6 +196,11 @@ export default function SettingsScreen() {
             <Input label="שם מלא" value={name} onChangeText={setName} />
             <Input label="טלפון" value={phone} onChangeText={setPhone} keyboardType="phone-pad" placeholder="050-0000000" />
             <Text variant="small" muted>{session?.user.email}</Text>
+            <View style={{ gap: spacing.sm }}>
+              <Text variant="label" muted>צבע האווטאר</Text>
+              <AvatarColorPicker value={myAvatarColor} taken={takenAvatar} disabled={setAvatarColor.isPending} onChange={(hex) => setAvatarColor.mutate(hex)} />
+              <Text variant="small" muted>לחיצה על הצבע שנבחר מחזירה לצבע אוטומטי. צבע שדייר אחר בחר נעול.</Text>
+            </View>
             <Button title={saved ? 'נשמר ✓' : 'שמירה'} onPress={saveProfile} disabled={!dirty} loading={updateProfile.isPending} />
           </Card>
         </Section>
