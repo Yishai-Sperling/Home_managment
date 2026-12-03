@@ -20,6 +20,8 @@ export async function measureAgainstHome(home: HomeLocation, fresh = false): Pro
     let pos: Location.LocationObject | null = null;
     if (!fresh) pos = await Location.getLastKnownPositionAsync({ maxAge: 60_000, requiredAccuracy: 150 });
     if (!pos) pos = await withTimeout(Location.getCurrentPositionAsync({ accuracy: Location.Accuracy.Balanced }), 20_000);
+    // בתוך בניין ה-GPS איטי: עדיף מיקום שמור מהדקות האחרונות (גם פחות מדויק) מאשר לא לדעת
+    if (!pos) pos = await Location.getLastKnownPositionAsync({ maxAge: 5 * 60_000 }).catch(() => null);
     if (!pos) return null;
     const distance = distanceMeters(
       { latitude: pos.coords.latitude, longitude: pos.coords.longitude },

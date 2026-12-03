@@ -6,7 +6,7 @@ import { useProfile, useSession } from '@/lib/session';
 import { useTheme } from '@/theme';
 import { usePushRegistration } from '@/features/notifications/usePushRegistration';
 import { useReminders } from '@/features/notifications/useReminders';
-import { useGeofenceSync } from '@/features/geofence/hooks';
+import { useGeofenceSync, useRecheckPresence } from '@/features/geofence/hooks';
 import { useHouses } from '@/features/house/hooks';
 import { useAfterStartup } from '@/lib/useAfterStartup';
 import { useWidgetSync } from '@/features/widgets/useWidgetSync';
@@ -27,6 +27,7 @@ export function RootGate() {
   usePushRegistration(hasHouseNow, afterStartup);
   useReminders(hasHouseNow && afterStartup);
   useGeofenceSync(hasHouseNow && afterStartup);
+  useRecheckPresence();
   useWidgetSync(hasHouseNow && afterStartup);
 
   if (waiting) {

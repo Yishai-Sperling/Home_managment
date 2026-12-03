@@ -14,6 +14,7 @@ import { currentReservation, reservationsToday } from '@/features/car/overlap';
 import { useAnnouncements } from '@/features/announcements/hooks';
 import { useIssues } from '@/features/issues/hooks';
 import { buildActivity, relativeDayLabel, relativeTime, upcomingEvents, urgentOpenIssues, type ActivityKind } from '@/features/dashboard/summary';
+import { useRecheckPresence } from '@/features/geofence/hooks';
 import { WhoIsHomeCard } from '@/features/presence/WhoIsHomeCard';
 import { spacing, useTheme } from '@/theme';
 
@@ -48,6 +49,7 @@ export default function DashboardScreen() {
   const pad = useScreenPadding();
   const { colors } = useTheme();
   const qc = useQueryClient();
+  const recheckPresence = useRecheckPresence();
   const { houseId } = useCurrentHouse();
   const { session } = useSession();
   const profile = useProfile().data;
@@ -74,7 +76,11 @@ export default function DashboardScreen() {
   );
 
   const refreshing = shopping.isRefetching || reservations.isRefetching || announcements.isRefetching || issues.isRefetching;
-  const refresh = () => qc.invalidateQueries();
+  const refresh = () => {
+    // מודדים מיקום מחדש (ברקע) ורק אז מרעננים את מי בבית, כדי שהסטטוס שלי יהיה עדכני
+    recheckPresence().catch(() => {}).finally(() => { qc.invalidateQueries({ queryKey: ['presence'] }); });
+    qc.invalidateQueries();
+  };
 
   return (
     <Screen style={pad}>

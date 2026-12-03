@@ -1,9 +1,10 @@
 import { useCallback, useEffect, useState } from 'react';
+import { AppState } from 'react-native';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { supabase } from '@/lib/supabase';
 import { useCurrentHouse } from '@/features/house/hooks';
 import type { HomeLocation } from './service';
-import { geofenceSupported, syncGeofence } from './service';
+import { geofenceSupported, refreshAutoPresence, syncGeofence } from './service';
 import { readConfig } from './task';
 
 /** מיקום הבית של הבית הנוכחי (או null אם עוד לא נקבע). */
@@ -54,4 +55,35 @@ export function useGeofenceSync(enabled: boolean) {
     if (!enabled || !houseId || !geofenceSupported()) return;
     syncGeofence(houseId, lat != null && lng != null ? { lat, lng, radius: radius ?? 150 } : null);
   }, [enabled, houseId, lat, lng, radius]);
+}
+
+let lastRecheck = 0;
+
+/** מודד שוב איפה אני ומעדכן "בבית/בחוץ" (אם העדכון האוטומטי מופעל במכשיר הזה). מוגבל לפעם ב-`minGapMs`. */
+export async function recheckAutoPresence(houseId: string, home: HomeLocation | null, minGapMs = 0) {
+  if (!home || !geofenceSupported()) return;
+  const now = Date.now();
+  if (now - lastRecheck < minGapMs) return;
+  const cfg = await readConfig();
+  if (!cfg?.enabled || cfg.houseId !== houseId) return;
+  lastRecheck = now;
+  await refreshAutoPresence(houseId, home);
+}
+
+/** חזרה לאפליקציה וגם משיכה לרענון: מודדים מיקום מחדש, ולא רק קוראים מהשרת מה רשום. */
+export function useRecheckPresence() {
+  const { houseId } = useCurrentHouse();
+  const home = useHomeLocation();
+  const lat = home?.lat;
+  const lng = home?.lng;
+  const radius = home?.radius;
+  const recheck = useCallback((minGapMs = 0) => {
+    if (!houseId || lat == null || lng == null) return Promise.resolve();
+    return recheckAutoPresence(houseId, { lat, lng, radius: radius ?? 150 }, minGapMs);
+  }, [houseId, lat, lng, radius]);
+  useEffect(() => {
+    const sub = AppState.addEventListener('change', (s) => { if (s === 'active') recheck(20_000).catch(() => {}); });
+    return () => sub.remove();
+  }, [recheck]);
+  return recheck;
 }
