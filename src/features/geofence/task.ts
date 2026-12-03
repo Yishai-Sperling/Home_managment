@@ -3,13 +3,15 @@ import * as Location from 'expo-location';
 import * as TaskManager from 'expo-task-manager';
 import { callSetPresence } from '@/features/presence/rpc';
 import { supabase } from '@/lib/supabase';
+import { measureAgainstHome } from './measure';
 import { shouldApplyPresence, type LastApplied } from './geo';
 
 export const GEOFENCE_TASK = 'home-geofence';
 export const CONFIG_KEY = 'geofence:config';
 const LAST_KEY = 'geofence:last';
 
-export interface GeofenceConfig { enabled: boolean; houseId: string }
+export interface GeofenceHome { lat: number; lng: number; radius: number }
+export interface GeofenceConfig { enabled: boolean; houseId: string; home?: GeofenceHome }
 
 export async function readConfig(): Promise<GeofenceConfig | null> {
   try {
@@ -53,6 +55,11 @@ TaskManager.defineTask<{ eventType: Location.GeofencingEventType; region: Locati
     const cfg = await readConfig();
     if (!cfg?.enabled) return;
     const status = data.eventType === Location.GeofencingEventType.Enter ? 'home' : 'away';
+    // "יצאתי" מאומת במדידה טרייה: אירוע יציאה שגוי בקצה האזור היה מסמן "בחוץ" למי שנמצא בבית
+    if (status === 'away' && cfg.home) {
+      const reading = await measureAgainstHome(cfg.home, true);
+      if (reading?.verdict === 'home') return;
+    }
     await applyAutoPresence(cfg.houseId, status);
   },
 );

@@ -335,6 +335,17 @@ async function sendData(supabase: Supa, tokens: string[], data: Record<string, u
   return sent;
 }
 
+// הודעה שקטה שמרעננת את הווידג'טים בטלפונים של כל חברי הבית (כולל המבצע), גם כשהאפליקציה סגורה.
+async function refreshWidgetsForHouse(supabase: Supa, houseId: string): Promise<number> {
+  const { data: members } = await supabase.from("house_members").select("user_id").eq("house_id", houseId);
+  const ids = (members ?? []).map((m) => m.user_id as string);
+  if (!ids.length) return 0;
+  const { data: tokenRows } = await supabase.from("push_tokens").select("token").in("user_id", ids);
+  const tokens = (tokenRows ?? []).map((t) => t.token as string);
+  if (!tokens.length) return 0;
+  return await sendData(supabase, tokens, { action: "refresh-widgets" });
+}
+
 // DELETE על announcements / car_reservations: הודעה שקטה לכל חברי הבית לביטול התזכורת המקומית של הפריט.
 async function handleDeleteForReminders(supabase: Supa, payload: WebhookPayload): Promise<Response> {
   const old = payload.old_record;
@@ -442,7 +453,21 @@ const PRESENCE_FLAP_MS = 5 * 60 * 1000;
 //  נגד הבהוב: מדלגים אם הקודם היה home/away ועברו פחות מ-5 דקות מ-old_record.presence_updated_at.
 //  נמענים: חברים אחרים עם push token ו-notify_prefs.presence_events === true (opt-in; חסר = כבוי).
 //  מדלגים לגמרי אם notify_prefs.share_presence === false אצל הפועל (חסר = משתף).
+// שינוי נוכחות: קודם מרעננים ווידג'טים (תמיד, גם בריצוד או כשההתראה כבויה), ואז שולחים התראה לפי ההעדפות.
 async function handlePresenceUpdate(supabase: Supa, payload: WebhookPayload): Promise<Response> {
+  const rec = payload.record;
+  const old = payload.old_record;
+  let widgets = 0;
+  if (rec && old && (rec.presence !== old.presence || rec.presence_eta !== old.presence_eta)) {
+    try { widgets = await refreshWidgetsForHouse(supabase, String(rec.house_id ?? "")); } catch (e) { console.error(`widget refresh: ${e}`); }
+  }
+  const res = await handlePresencePush(supabase, payload);
+  if (!widgets) return res;
+  const body = await res.clone().json().catch(() => ({}));
+  return json({ ...body, widgets }, res.status);
+}
+
+async function handlePresencePush(supabase: Supa, payload: WebhookPayload): Promise<Response> {
   const rec = payload.record;
   const old = payload.old_record;
   if (!rec || !old) return json({ skipped: "no_old_record" });
@@ -544,6 +569,10 @@ Deno.serve(async (req) => {
     Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!,
     { auth: { persistSession: false, autoRefreshToken: false } },
   );
+
+  if (table === "shopping_items") {
+    try { await refreshWidgetsForHouse(supabase, houseId); } catch (e) { console.error(`widget refresh: ${e}`); }
+  }
 
   const [{ data: house }, { data: members, error: mErr }, { data: actorProfile }] = await Promise.all([
     supabase.from("houses").select("name").eq("id", houseId).maybeSingle(),

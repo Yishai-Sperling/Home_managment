@@ -12,6 +12,10 @@ TaskManager.defineTask(REMINDER_TASK, async ({ data }) => {
     const action = parseReminderAction(data);
     if (action?.action === 'cancel-reminders') {
       await Promise.all(action.ids.map((id) => Notifications.cancelScheduledNotificationAsync(id).catch(() => {})));
+    } else if (action?.action === 'refresh-widgets') {
+      // הודעה שקטה מהשרת (מישהו הגיע/יצא, פריט נוסף): מרעננים את הווידג'טים גם כשהאפליקציה סגורה
+      const { refreshWidgets } = await import('@/features/widgets/handler');
+      await refreshWidgets();
     }
   } catch {
     // משימת רקע לעולם לא זורקת

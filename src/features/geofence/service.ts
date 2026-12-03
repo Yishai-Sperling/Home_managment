@@ -2,12 +2,14 @@ import Constants, { ExecutionEnvironment } from 'expo-constants';
 import * as Device from 'expo-device';
 import * as Location from 'expo-location';
 import { supabase } from '@/lib/supabase';
-import { classifyPosition, distanceMeters } from './geo';
+import { measureAgainstHome, type HomeLocation } from './measure';
 import { GEOFENCE_TASK, applyAutoPresence, readConfig, writeConfig } from './task';
 
-export interface HomeLocation { lat: number; lng: number; radius: number }
 
 /** גיאופנסינג ברקע לא נתמך ב-Expo Go ובסימולטור. */
+export type { HomeLocation, HomeReading } from './measure';
+export { measureAgainstHome } from './measure';
+
 export function geofenceSupported(): boolean {
   return Device.isDevice && Constants.executionEnvironment !== ExecutionEnvironment.StoreClient;
 }
@@ -49,7 +51,7 @@ export async function getCurrentLatLng(): Promise<{ lat: number; lng: number; ac
 export async function enableAutoPresence(houseId: string, home: HomeLocation): Promise<PermissionResult | 'ok'> {
   const perm = await ensureGeofencePermissions();
   if (perm !== 'granted') return perm;
-  await writeConfig({ enabled: true, houseId });
+  await writeConfig({ enabled: true, houseId, home });
   await startGeofence(home);
   const reading = await measureAgainstHome(home, true);
   if (reading && reading.verdict !== 'unknown') await applyAutoPresence(houseId, reading.verdict, true);
@@ -59,35 +61,6 @@ export async function enableAutoPresence(houseId: string, home: HomeLocation): P
 export async function disableAutoPresence() {
   await writeConfig(null);
   await stopGeofence();
-}
-
-export interface HomeReading {
-  distance: number;
-  accuracy: number | null;
-  verdict: 'home' | 'away' | 'unknown';
-}
-
-const withTimeout = <T,>(p: Promise<T>, ms: number): Promise<T | null> =>
-  Promise.race([p, new Promise<null>((resolve) => setTimeout(() => resolve(null), ms))]);
-
-/** מודד את המרחק מהבית. משתמש במיקום ישן רק אם הוא מהדקה האחרונה ומדויק; אחרת מבקש מיקום עדכני. */
-export async function measureAgainstHome(home: HomeLocation, fresh = false): Promise<HomeReading | null> {
-  try {
-    const fg = await Location.getForegroundPermissionsAsync();
-    if (!fg.granted) return null;
-    let pos: Location.LocationObject | null = null;
-    if (!fresh) pos = await Location.getLastKnownPositionAsync({ maxAge: 60_000, requiredAccuracy: 150 });
-    if (!pos) pos = await withTimeout(Location.getCurrentPositionAsync({ accuracy: Location.Accuracy.Balanced }), 20_000);
-    if (!pos) return null;
-    const distance = distanceMeters(
-      { latitude: pos.coords.latitude, longitude: pos.coords.longitude },
-      { latitude: home.lat, longitude: home.lng },
-    );
-    const accuracy = pos.coords.accuracy ?? null;
-    return { distance, accuracy, verdict: classifyPosition(distance, accuracy, home.radius) };
-  } catch {
-    return null;
-  }
 }
 
 /**
@@ -117,6 +90,7 @@ export async function syncGeofence(houseId: string, home: HomeLocation | null) {
     const cfg = await readConfig();
     if (!cfg?.enabled || cfg.houseId !== houseId) return;
     if (!home) { await stopGeofence(); return; }
+    await writeConfig({ ...cfg, home }); // המשימה ברקע משתמשת בזה כדי לאמת יציאה
     const bg = await Location.getBackgroundPermissionsAsync();
     if (!bg.granted) return;
     await startGeofence(home);

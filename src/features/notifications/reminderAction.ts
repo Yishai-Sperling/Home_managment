@@ -1,8 +1,7 @@
 /** פעולה שקטה שנשלחת מהשרת (Push "נתונים בלבד"), למשל ביטול תזכורת מתוזמנת שהפריט שלה נמחק. */
-export interface ReminderAction {
-  action: 'cancel-reminders';
-  ids: string[];
-}
+export type ReminderAction =
+  | { action: 'cancel-reminders'; ids: string[] }
+  | { action: 'refresh-widgets' };
 
 const PREFIX = 'reminder:';
 
@@ -27,6 +26,7 @@ export function parseReminderAction(payload: unknown): ReminderAction | null {
     if (c) candidates.push(asObject(c.body), asObject(c.data));
   }
   for (const c of candidates) {
+    if (c && c.action === 'refresh-widgets') return { action: 'refresh-widgets' };
     if (c && c.action === 'cancel-reminders' && Array.isArray(c.ids)) {
       const ids = c.ids.filter((x): x is string => typeof x === 'string' && x.startsWith(PREFIX));
       return ids.length ? { action: 'cancel-reminders', ids } : null;
