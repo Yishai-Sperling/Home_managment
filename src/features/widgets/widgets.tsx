@@ -1,7 +1,7 @@
 "use no memo";
 // הווידג'טים נבנים על ידי קריאה ישירה לפונקציות הרכיבים (לא בתוך רינדור של React), לכן אסור ש-React Compiler יוסיף להן hooks.
 import React from 'react';
-import { FlexWidget, TextWidget } from 'react-native-android-widget';
+import { FlexWidget, ListWidget, TextWidget } from 'react-native-android-widget';
 import { readableTextColor } from '@/lib/avatarUtils';
 import { palette } from '@/theme';
 import type { MemberSnapshot, ShoppingSnapshot, WidgetData } from './data';
@@ -71,27 +71,52 @@ function Note({ c, text }: { c: Scheme; text: string }) {
 
 export const SHOPPING_ROW_DP = 23;
 
-export function ShoppingWidget({ c, result, maxRows, bg = 1, updatedAt }: { c: Scheme; result: WidgetData<ShoppingSnapshot>; maxRows: number; bg?: number; updatedAt?: number }) {
+function ShoppingRow({ c, it, scroll = false }: { c: Scheme; it: ShoppingSnapshot['items'][number]; scroll?: boolean }) {
+  return (
+    <FlexWidget
+      clickAction={scroll ? 'OPEN_URI' : undefined}
+      clickActionData={scroll ? { uri: 'homemgmt://shopping' } : undefined}
+      style={{ width: 'match_parent', flexDirection: 'row', alignItems: 'center', marginBottom: 3, ...(scroll ? { height: SHOPPING_ROW_DP } : {}) }}>
+      {/* משמאל לימין: כמות, שם (מיושר לימין), נקודה */}
+      {it.quantity ? <TextWidget text={rtl(it.quantity)} truncate="END" maxLines={1} allowFontScaling={false} style={{ fontSize: 12, color: hex(c.textMuted) }} /> : <FlexWidget style={{ width: 1, height: 1 }} />}
+      <FlexWidget style={{ flex: 1, marginHorizontal: 8 }}>
+        <TextWidget text={rtl(it.name)} truncate="END" maxLines={1} allowFontScaling={false} style={{ width: 'match_parent', textAlign: 'right', fontSize: 14, color: hex(c.text) }} />
+      </FlexWidget>
+      <FlexWidget style={{ width: 6, height: 6, borderRadius: 3, backgroundColor: hex(c.primary) }} />
+    </FlexWidget>
+  );
+}
+
+/** גובה אזור הרשימה הנגללת (dp): גובה הווידג'ט פחות ריווח וכותרת. */
+export const scrollListHeight = (widgetHeight: number) => Math.max(40, Math.round(widgetHeight) - 20 - 30);
+
+/**
+ * ווידג'ט קניות. עם `scrollHeight` הרשימה נגללת (ListWidget) וכוללת את כל הפריטים שנטענו;
+ * בלעדיו מוצגים `maxRows` פריטים ושורת "ועוד N…".
+ */
+export function ShoppingWidget({ c, result, maxRows, bg = 1, updatedAt, scrollHeight }: { c: Scheme; result: WidgetData<ShoppingSnapshot>; maxRows: number; bg?: number; updatedAt?: number; scrollHeight?: number }) {
   if (result.state !== 'ok') {
     return <Card c={c} bg={bg} uri="homemgmt://shopping"><Header c={c} title="קניות" /><Note c={c} text={stateText(result.state)} /></Card>;
   }
   const { items, total } = result.data;
+  const header = <Header c={c} title="קניות" pill={String(total)} time={formatTime(updatedAt)} stale={isStale(updatedAt)} />;
+  if (scrollHeight != null && items.length > 0) {
+    return (
+      <Card c={c} bg={bg} uri="homemgmt://shopping">
+        {header}
+        <ListWidget style={{ width: 'match_parent', height: scrollHeight }}>
+          {items.map((it, i) => <ShoppingRow key={i} c={c} it={it} scroll />)}
+        </ListWidget>
+      </Card>
+    );
+  }
   const shown = items.slice(0, maxRows);
   const extra = total - shown.length;
   return (
     <Card c={c} bg={bg} uri="homemgmt://shopping">
-      <Header c={c} title="קניות" pill={String(total)} time={formatTime(updatedAt)} stale={isStale(updatedAt)} />
+      {header}
       {shown.length === 0 ? <Note c={c} text="הרשימה ריקה 🎉" /> : null}
-      {shown.map((it, i) => (
-        <FlexWidget key={i} style={{ width: 'match_parent', flexDirection: 'row', alignItems: 'center', marginBottom: 3 }}>
-          {/* משמאל לימין: כמות, שם (מיושר לימין), נקודה */}
-          {it.quantity ? <TextWidget text={rtl(it.quantity)} truncate="END" maxLines={1} allowFontScaling={false} style={{ fontSize: 12, color: hex(c.textMuted) }} /> : <FlexWidget style={{ width: 1, height: 1 }} />}
-          <FlexWidget style={{ flex: 1, marginHorizontal: 8 }}>
-            <TextWidget text={rtl(it.name)} truncate="END" maxLines={1} allowFontScaling={false} style={{ width: 'match_parent', textAlign: 'right', fontSize: 14, color: hex(c.text) }} />
-          </FlexWidget>
-          <FlexWidget style={{ width: 6, height: 6, borderRadius: 3, backgroundColor: hex(c.primary) }} />
-        </FlexWidget>
-      ))}
+      {shown.map((it, i) => <ShoppingRow key={i} c={c} it={it} />)}
       {extra > 0 ? <Note c={c} text={`ועוד ${extra}…`} /> : null}
     </Card>
   );

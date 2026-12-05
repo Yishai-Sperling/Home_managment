@@ -4,7 +4,7 @@ import { router } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
 import { Screen, Text, useScreenPadding } from '@/components/ui';
 import { radius, spacing, useTheme } from '@/theme';
-import { WidgetOpacityCard, WidgetReliabilityCard } from './WidgetSettingsSection';
+import { ShoppingModeCard, WidgetOpacityCard, WidgetReliabilityCard } from './WidgetSettingsSection';
 
 /** מסך נפרד לווידג'טים: שקיפות, הנחיות סוללה ויומן רענונים. */
 export default function WidgetsScreen() {
@@ -22,6 +22,7 @@ export default function WidgetsScreen() {
         <View style={{ gap: spacing.sm }}>
           <Text variant="label" muted>{'מראה'}</Text>
           <WidgetOpacityCard />
+          <ShoppingModeCard />
         </View>
         <View style={{ gap: spacing.sm }}>
           <Text variant="label" muted>{'אמינות ואבחון'}</Text>

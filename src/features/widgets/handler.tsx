@@ -4,24 +4,25 @@ import { palette } from '@/theme';
 import { readCache, type MemberSnapshot, type ShoppingSnapshot, type WidgetData } from './data';
 import { WIDGET_NAMES, resolveWidget, type WidgetResult } from './pipeline';
 import { rowsForHeight } from './layout';
-import { readOpacity } from './prefs';
-import { SHOPPING_ROW_DP, ShoppingWidget, WhoIsHomeWidget } from './widgets';
+import { readOpacity, readShoppingMode } from './prefs';
+import { SHOPPING_ROW_DP, ShoppingWidget, WhoIsHomeWidget, scrollListHeight } from './widgets';
 
 export { WIDGET_NAMES };
 
 type Result = WidgetResult;
 
 /** מצייר את הווידג'ט בגרסת בהיר וכהה מתוך תוצאה נתונה (טרייה, שמורה או "טוען"). */
-function draw(name: string, info: WidgetInfo, result: Result, opacity = 100, updatedAt?: number) {
+function draw(name: string, info: WidgetInfo, result: Result, opacity = 100, updatedAt?: number, scroll = false) {
   const bg = opacity / 100;
   const height = info.height || 110;
   const width = info.width || 250;
   if (name === WIDGET_NAMES.shopping) {
     const maxRows = rowsForHeight(height, SHOPPING_ROW_DP, 48);
     const r = result as WidgetData<ShoppingSnapshot>;
+    const scrollHeight = scroll ? scrollListHeight(height) : undefined;
     return {
-      light: <ShoppingWidget c={palette.light} result={r} maxRows={maxRows} bg={bg} updatedAt={updatedAt} />,
-      dark: <ShoppingWidget c={palette.dark} result={r} maxRows={maxRows} bg={bg} updatedAt={updatedAt} />,
+      light: <ShoppingWidget c={palette.light} result={r} maxRows={maxRows} bg={bg} updatedAt={updatedAt} scrollHeight={scrollHeight} />,
+      dark: <ShoppingWidget c={palette.dark} result={r} maxRows={maxRows} bg={bg} updatedAt={updatedAt} scrollHeight={scrollHeight} />,
     };
   }
   const r = result as WidgetData<MemberSnapshot[]>;
@@ -48,10 +49,11 @@ async function widgetTaskHandler(props: WidgetTaskHandlerProps) {
     // שלב 1: מציירים מיד את העותק השמור (או "טוען…"), כדי שהווידג'ט לא יישאר ריק
     const cached = await readCache<Result>(name);
     const opacity = await readOpacity();
-    props.renderWidget(draw(name, props.widgetInfo, cached?.result ?? { state: 'loading' }, opacity, cached?.at));
+    const scroll = (await readShoppingMode()) === 'scroll';
+    props.renderWidget(draw(name, props.widgetInfo, cached?.result ?? { state: 'loading' }, opacity, cached?.at, scroll));
     // שלב 2: מביאים נתונים טריים ומציירים שוב
     const { result, at } = await resolveWidget(name, `system:${props.widgetAction}`);
-    props.renderWidget(draw(name, props.widgetInfo, result, opacity, at));
+    props.renderWidget(draw(name, props.widgetInfo, result, opacity, at, scroll));
   } catch (e) {
     try {
       props.renderWidget(errorWidget(e instanceof Error ? e.message : String(e)));
@@ -73,7 +75,7 @@ export async function refreshWidgets(source = 'app') {
           widgetName,
           renderWidget: async (info) => {
             const { result, at } = await resolveWidget(widgetName, source);
-            return draw(widgetName, info, result, await readOpacity(), at);
+            return draw(widgetName, info, result, await readOpacity(), at, (await readShoppingMode()) === 'scroll');
           },
         }),
       ),

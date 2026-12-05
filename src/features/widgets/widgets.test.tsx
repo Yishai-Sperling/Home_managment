@@ -70,6 +70,23 @@ describe('widget trees', () => {
   });
 });
 
+describe('scrolling shopping widget', () => {
+  const items = Array.from({ length: 30 }, (_, i) => ({ name: `פריט ${i}`, quantity: null }));
+  it('puts every loaded item in a ListWidget instead of "and N more"', () => {
+    const tree = buildWidgetTree(<ShoppingWidget c={palette.light} maxRows={3} scrollHeight={120} result={{ state: 'ok', data: { total: 30, items } }} />);
+    const list = flat(tree).find((n) => n.type === 'ListWidget');
+    expect(list).toBeTruthy();
+    expect(list.children).toHaveLength(30);
+    expect(texts(tree).some((t) => t.startsWith('ועוד'))).toBe(false);
+  });
+  it('keeps the static layout without scrollHeight and falls back to a note when empty', () => {
+    const stat = buildWidgetTree(<ShoppingWidget c={palette.light} maxRows={3} result={{ state: 'ok', data: { total: 30, items } }} />);
+    expect(flat(stat).some((n) => n.type === 'ListWidget')).toBe(false);
+    const empty = buildWidgetTree(<ShoppingWidget c={palette.light} maxRows={3} scrollHeight={120} result={{ state: 'ok', data: { total: 0, items: [] } }} />);
+    expect(texts(empty)).toContain('הרשימה ריקה 🎉');
+  });
+});
+
 describe('isStale', () => {
   it('flags data older than 90 minutes only', () => {
     const now = Date.now();

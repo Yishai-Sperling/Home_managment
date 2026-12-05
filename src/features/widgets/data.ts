@@ -78,7 +78,7 @@ async function houseContext(): Promise<{ state: 'ok'; houseId: string } | { stat
   return houseId ? { state: 'ok', houseId } : { state: 'no-house' };
 }
 
-export async function loadShopping(limit = 12): Promise<WidgetData<ShoppingSnapshot>> {
+export async function loadShopping(limit = 50): Promise<WidgetData<ShoppingSnapshot>> {
   try {
     const ctx = await houseContext();
     if (ctx.state !== 'ok') return ctx;

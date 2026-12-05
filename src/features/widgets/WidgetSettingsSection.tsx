@@ -5,7 +5,7 @@ import { Card, Text } from '@/components/ui';
 import { spacing, radius, useTheme } from '@/theme';
 import { refreshWidgets } from './handler';
 import { clearRefreshLog, readRefreshLog, type RefreshEntry } from './log';
-import { OPACITY_LEVELS, readOpacity, writeOpacity, type WidgetOpacity } from './prefs';
+import { OPACITY_LEVELS, readOpacity, readShoppingMode, writeOpacity, writeShoppingMode, type ShoppingMode, type WidgetOpacity } from './prefs';
 
 /** בחירת שקיפות הרקע של הווידג'טים במסך הבית (אנדרואיד בלבד). */
 export function WidgetOpacityCard() {
@@ -39,6 +39,42 @@ export function WidgetOpacityCard() {
         })}
       </View>
       <Text variant="small" muted>{"כמה אטום יהיה הרקע של הווידג'טים. ככל שהמספר נמוך יותר, התמונה שמאחוריו נראית יותר."}</Text>
+    </Card>
+  );
+}
+
+/** תצוגת ווידג'ט הקניות: קבועה או נגללת. */
+export function ShoppingModeCard() {
+  const { colors } = useTheme();
+  const [mode, setMode] = useState<ShoppingMode>('static');
+  useEffect(() => { readShoppingMode().then(setMode); }, []);
+  if (Platform.OS !== 'android') return null;
+  const pick = async (m: ShoppingMode) => {
+    Haptics.selectionAsync().catch(() => {});
+    setMode(m);
+    await writeShoppingMode(m);
+    refreshWidgets('settings');
+  };
+  const options: { key: ShoppingMode; label: string }[] = [{ key: 'static', label: 'קבועה' }, { key: 'scroll', label: 'נגללת' }];
+  return (
+    <Card style={{ gap: spacing.sm }}>
+      <Text style={{ fontWeight: '600' }}>{"תצוגת ווידג'ט הקניות"}</Text>
+      <View style={{ flexDirection: 'row', gap: spacing.xs }}>
+        {options.map(({ key, label }) => {
+          const on = key === mode;
+          return (
+            <Pressable
+              key={key}
+              onPress={() => pick(key)}
+              accessibilityRole="button"
+              accessibilityState={{ selected: on }}
+              style={{ flex: 1, paddingVertical: spacing.sm, alignItems: 'center', borderRadius: radius.md, backgroundColor: on ? colors.primary : colors.surfaceAlt }}>
+              <Text variant="small" style={{ fontWeight: '700', color: on ? '#FFFFFF' : colors.text }}>{label}</Text>
+            </Pressable>
+          );
+        })}
+      </View>
+      <Text variant="small" muted>{"קבועה: מוצגים כמה פריטים לפי גודל הווידג'ט. נגללת: אפשר לגלול בכל הרשימה. אם משהו לא נראה טוב, חוזרים ל\"קבועה\"."}</Text>
     </Card>
   );
 }
