@@ -533,6 +533,17 @@ Deno.serve(async (req) => {
     );
     return await handleIssueUpdate(sb, payload);
   }
+  if ((payload.type === "UPDATE" || payload.type === "DELETE") && payload.table === "shopping_items") {
+    // סימון "נקנה", עריכה או מחיקה של פריט: רק מרעננים ווידג'טים (בלי התראה)
+    const houseId = String((payload.record ?? payload.old_record)?.house_id ?? "");
+    if (!houseId) return json({ skipped: "no_house" });
+    const sb = createClient(
+      Deno.env.get("SUPABASE_URL")!,
+      Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!,
+      { auth: { persistSession: false, autoRefreshToken: false } },
+    );
+    return json({ widgets: await refreshWidgetsForHouse(sb, houseId) });
+  }
   if (payload.type === "UPDATE" && payload.table === "house_members") {
     const sb = createClient(
       Deno.env.get("SUPABASE_URL")!,

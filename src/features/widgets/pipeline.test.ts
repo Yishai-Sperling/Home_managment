@@ -8,6 +8,8 @@ const mocks = {
   clearCache: jest.fn<(name?: string) => Promise<void>>(),
 };
 jest.mock('./data', () => mocks);
+const mockLogRefresh = jest.fn<(e: unknown) => Promise<void>>(async () => {});
+jest.mock('./log', () => ({ logRefresh: mockLogRefresh }));
 
 // eslint-disable-next-line @typescript-eslint/no-require-imports
 const { resolveWidget } = require('./pipeline') as typeof import('./pipeline');
@@ -61,5 +63,11 @@ describe('resolveWidget', () => {
     mocks.loadShopping.mockResolvedValue(ok);
     await Promise.all([resolveWidget('ShoppingWidget'), resolveWidget('ShoppingWidget'), resolveWidget('ShoppingWidget')]);
     expect(mocks.loadShopping).toHaveBeenCalledTimes(1);
+  });
+
+  it('logs the trigger source and outcome', async () => {
+    mocks.loadShopping.mockResolvedValue(ok);
+    await resolveWidget('ShoppingWidget', 'push');
+    expect(mockLogRefresh).toHaveBeenCalledWith({ source: 'push', widget: 'ShoppingWidget', ok: true });
   });
 });

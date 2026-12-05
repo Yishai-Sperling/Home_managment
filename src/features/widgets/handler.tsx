@@ -50,7 +50,7 @@ async function widgetTaskHandler(props: WidgetTaskHandlerProps) {
     const opacity = await readOpacity();
     props.renderWidget(draw(name, props.widgetInfo, cached?.result ?? { state: 'loading' }, opacity, cached?.at));
     // שלב 2: מביאים נתונים טריים ומציירים שוב
-    const { result, at } = await resolveWidget(name);
+    const { result, at } = await resolveWidget(name, `system:${props.widgetAction}`);
     props.renderWidget(draw(name, props.widgetInfo, result, opacity, at));
   } catch (e) {
     try {
@@ -65,14 +65,14 @@ export function registerWidgets() {
 }
 
 /** מרענן את כל הווידג'טים שמוצגים במסך הבית (מהאפליקציה, אחרי שינוי נתונים). */
-export async function refreshWidgets() {
+export async function refreshWidgets(source = 'app') {
   try {
     await Promise.all(
       Object.values(WIDGET_NAMES).map((widgetName) =>
         requestWidgetUpdate({
           widgetName,
           renderWidget: async (info) => {
-            const { result, at } = await resolveWidget(widgetName);
+            const { result, at } = await resolveWidget(widgetName, source);
             return draw(widgetName, info, result, await readOpacity(), at);
           },
         }),

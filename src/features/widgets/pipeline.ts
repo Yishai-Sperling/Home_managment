@@ -1,3 +1,4 @@
+import { logRefresh } from './log';
 import { clearCache, loadPresence, loadShopping, readCache, writeCache, type MemberSnapshot, type ShoppingSnapshot, type WidgetData } from './data';
 
 export const WIDGET_NAMES = { shopping: 'ShoppingWidget', presence: 'WhoIsHomeWidget' } as const;
@@ -16,7 +17,7 @@ const fetchFresh = (name: string): Promise<WidgetResult> =>
  * מביא נתונים טריים, מנסה שוב פעם אחת בכשל זמני (למשל הרשת עוד לא התעוררה ברקע),
  * ואם עדיין נכשל חוזר לעותק האחרון שנשמר במקום להציג שגיאה. התנתקות אמיתית מוחקת את העותק.
  */
-async function resolveOnce(name: string): Promise<Resolved> {
+async function resolveOnce(name: string, source: string): Promise<Resolved> {
   const cached = await readCache<WidgetResult>(name);
   let fresh = await fetchFresh(name);
   if (fresh.state === 'error') {
@@ -25,18 +26,20 @@ async function resolveOnce(name: string): Promise<Resolved> {
   }
   if (fresh.state === 'ok') {
     await writeCache(name, fresh);
+    await logRefresh({ source, widget: name, ok: true });
     return { result: fresh, at: Date.now() };
   }
+  await logRefresh({ source, widget: name, ok: false, note: fresh.state });
   if (fresh.state === 'error' && cached) return { result: cached.result, at: cached.at || undefined };
   if (fresh.state === 'signed-out') await clearCache(name);
   return { result: fresh };
 }
 
 /** כמה טריגרים בו-זמנית (חזרה לאפליקציה, התראה, שינוי נתונים) משתפים טעינה אחת. */
-export function resolveWidget(name: string): Promise<Resolved> {
+export function resolveWidget(name: string, source = 'app'): Promise<Resolved> {
   const running = inflight.get(name);
   if (running) return running;
-  const p = resolveOnce(name).finally(() => { inflight.delete(name); });
+  const p = resolveOnce(name, source).finally(() => { inflight.delete(name); });
   inflight.set(name, p);
   return p;
 }

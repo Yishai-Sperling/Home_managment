@@ -1,7 +1,7 @@
 import React from 'react';
 import { describe, expect, it } from '@jest/globals';
 import { palette } from '@/theme';
-import { ShoppingWidget, WhoIsHomeWidget, formatTime, presenceMetrics } from './widgets';
+import { ShoppingWidget, WhoIsHomeWidget, formatTime, isStale, presenceMetrics } from './widgets';
 
 // buildWidgetTree אינו מיוצא מהחבילה, ולכן מיובא מנתיב הבנייה שלה (מה שהספרייה מריצה בפועל על הווידג'ט)
 // eslint-disable-next-line @typescript-eslint/no-require-imports
@@ -67,5 +67,14 @@ describe('widget trees', () => {
     expect(formatTime(undefined)).toBeNull();
     const tree = buildWidgetTree(<ShoppingWidget c={palette.light} maxRows={3} updatedAt={at} result={{ state: 'ok', data: { total: 1, items: [{ name: 'חלב', quantity: null }] } }} />);
     expect(texts(tree)).toContain('13:07');
+  });
+});
+
+describe('isStale', () => {
+  it('flags data older than 90 minutes only', () => {
+    const now = Date.now();
+    expect(isStale(now - 60 * 60_000, now)).toBe(false);
+    expect(isStale(now - 91 * 60_000, now)).toBe(true);
+    expect(isStale(undefined, now)).toBe(false);
   });
 });

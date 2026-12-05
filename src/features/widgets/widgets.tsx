@@ -28,6 +28,10 @@ export function formatTime(at?: number): string | null {
   return `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`;
 }
 
+/** נתונים ישנים מ-90 דקות: מסמנים את השעה בצבע בולט, כדי שלא יטעו לחשוב שהמידע עדכני. */
+export const STALE_MS = 90 * 60_000;
+export const isStale = (at?: number, now = Date.now()) => !!at && now - at > STALE_MS;
+
 const stateText = (s: 'loading' | 'signed-out' | 'no-house' | 'error') =>
   s === 'loading' ? 'טוען…'
     : s === 'signed-out' ? 'פתח את האפליקציה כדי להתחבר'
@@ -46,7 +50,7 @@ function Card({ c, uri, bg = 1, center = false, children }: { c: Scheme; uri: st
   );
 }
 
-function Header({ c, title, pill, time }: { c: Scheme; title: string; pill?: string | null; time?: string | null }) {
+function Header({ c, title, pill, time, stale = false }: { c: Scheme; title: string; pill?: string | null; time?: string | null; stale?: boolean }) {
   // הווידג'ט מצויר משמאל לימין, לכן הכותרת בצד ימין והמונה בצד שמאל
   return (
     <FlexWidget style={{ width: 'match_parent', flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginBottom: 6 }}>
@@ -55,7 +59,7 @@ function Header({ c, title, pill, time }: { c: Scheme; title: string; pill?: str
           <TextWidget text={rtl(pill)} allowFontScaling={false} style={{ fontSize: 12, fontWeight: 'bold', color: hex(c.primary) }} />
         </FlexWidget>
       ) : <FlexWidget style={{ width: 1, height: 1 }} />}
-      {time ? <TextWidget text={time} allowFontScaling={false} style={{ fontSize: 10, color: hex(c.textMuted) }} /> : <FlexWidget style={{ width: 1, height: 1 }} />}
+      {time ? <TextWidget text={time} allowFontScaling={false} style={{ fontSize: 10, fontWeight: stale ? 'bold' : 'normal', color: hex(stale ? c.warning : c.textMuted) }} /> : <FlexWidget style={{ width: 1, height: 1 }} />}
       <TextWidget text={rtl(title)} allowFontScaling={false} style={{ fontSize: 15, fontWeight: 'bold', color: hex(c.text) }} />
     </FlexWidget>
   );
@@ -76,7 +80,7 @@ export function ShoppingWidget({ c, result, maxRows, bg = 1, updatedAt }: { c: S
   const extra = total - shown.length;
   return (
     <Card c={c} bg={bg} uri="homemgmt://shopping">
-      <Header c={c} title="קניות" pill={String(total)} time={formatTime(updatedAt)} />
+      <Header c={c} title="קניות" pill={String(total)} time={formatTime(updatedAt)} stale={isStale(updatedAt)} />
       {shown.length === 0 ? <Note c={c} text="הרשימה ריקה 🎉" /> : null}
       {shown.map((it, i) => (
         <FlexWidget key={i} style={{ width: 'match_parent', flexDirection: 'row', alignItems: 'center', marginBottom: 3 }}>
@@ -140,7 +144,7 @@ export function WhoIsHomeWidget({ c, result, width, height, bg = 1, updatedAt }:
   }
   return (
     <Card c={c} bg={bg} uri="homemgmt://">
-      {showHeader ? <Header c={c} title="מי בבית" pill={`${home} מתוך ${members.length}`} time={formatTime(updatedAt)} /> : null}
+      {showHeader ? <Header c={c} title="מי בבית" pill={`${home} מתוך ${members.length}`} time={formatTime(updatedAt)} stale={isStale(updatedAt)} /> : null}
       <FlexWidget style={{ width: 'match_parent', height: bodyH, flexDirection: 'column' }}>
         {grid.map((row, ri) => (
           <FlexWidget key={ri} style={{ width: 'match_parent', height: cellH, flexDirection: 'row', alignItems: 'center' }}>
