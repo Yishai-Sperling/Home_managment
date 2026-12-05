@@ -8,11 +8,10 @@ import { clearRefreshLog, readRefreshLog, type RefreshEntry } from './log';
 import { OPACITY_LEVELS, readOpacity, writeOpacity, type WidgetOpacity } from './prefs';
 
 /** בחירת שקיפות הרקע של הווידג'טים במסך הבית (אנדרואיד בלבד). */
-export function WidgetSettingsSection() {
+export function WidgetOpacityCard() {
   const { colors } = useTheme();
   const [value, setValue] = useState<number>(100);
-  const [log, setLog] = useState<RefreshEntry[]>([]);
-  useEffect(() => { readOpacity().then(setValue); readRefreshLog().then(setLog); }, []);
+  useEffect(() => { readOpacity().then(setValue); }, []);
   if (Platform.OS !== 'android') return null;
   const pick = async (v: WidgetOpacity) => {
     Haptics.selectionAsync().catch(() => {});
@@ -40,7 +39,19 @@ export function WidgetSettingsSection() {
         })}
       </View>
       <Text variant="small" muted>{"כמה אטום יהיה הרקע של הווידג'טים. ככל שהמספר נמוך יותר, התמונה שמאחוריו נראית יותר."}</Text>
-      <Text style={{ fontWeight: '600', marginTop: spacing.sm }}>{"אמינות הווידג'טים"}</Text>
+    </Card>
+  );
+}
+
+/** הנחיות סוללה, רענון ידני ויומן הרענונים של הווידג'טים. */
+export function WidgetReliabilityCard() {
+  const { colors } = useTheme();
+  const [log, setLog] = useState<RefreshEntry[]>([]);
+  useEffect(() => { readRefreshLog().then(setLog); }, []);
+  if (Platform.OS !== 'android') return null;
+  return (
+    <Card style={{ gap: spacing.sm }}>
+      <Text style={{ fontWeight: '600' }}>{"אמינות הווידג'טים"}</Text>
       <Text variant="small" muted>
         {"כדי שהווידג'טים יתעדכנו גם כשהאפליקציה סגורה, ב-Samsung ובעוד יצרנים: הגדרות האפליקציה ← סוללה ← \"ללא הגבלה\", והוצאה מרשימת \"אפליקציות רדומות\"."}
       </Text>
@@ -66,7 +77,7 @@ export function WidgetSettingsSection() {
       </View>
       <Text variant="small" muted>{"יומן רענונים אחרונים (מקור · תוצאה):"}</Text>
       {log.length === 0 ? <Text variant="small" muted>{'עוד אין רשומות'}</Text> : null}
-      {log.slice(0, 10).map((e, i) => (
+      {log.slice(0, 20).map((e, i) => (
         <Text key={i} variant="small" muted style={{ textAlign: 'left', writingDirection: 'ltr' }}>
           {`${hhmm(e.t)}  ${e.source}${e.widget ? ` · ${e.widget === 'ShoppingWidget' ? 'shop' : 'home'}` : ''}  ${e.ok ? 'ok' : 'FAIL'}${e.note ? ` (${e.note})` : ''}`}
         </Text>

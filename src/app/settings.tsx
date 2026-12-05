@@ -13,7 +13,6 @@ import { Avatar } from '@/components/Avatar';
 import { ToothbrushIcon, ToothbrushPicker, brushColorName, isBrushColor, takenByOthers, useSetToothbrushColor } from '@/features/house/toothbrush';
 import { AvatarColorPicker, useSetAvatarColor } from '@/features/house/avatarColor';
 import { takenAvatarColors } from '@/lib/avatarUtils';
-import { WidgetSettingsSection } from '@/features/widgets/WidgetSettingsSection';
 import { AutoPresenceSection } from '@/features/geofence/AutoPresenceSection';
 import { disableAutoPresence } from '@/features/geofence/service';
 import { supabase } from '@/lib/supabase';
@@ -295,7 +294,15 @@ export default function SettingsScreen() {
 
         {Platform.OS === 'android' ? (
           <Section title="ווידג'טים" delay={190}>
-            <WidgetSettingsSection />
+            <Pressable onPress={() => router.push('/widgets')} accessibilityRole="button" accessibilityLabel="הגדרות ווידג'טים">
+              <Card style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' }}>
+                <View style={{ flex: 1, gap: 2 }}>
+                  <Text style={{ fontWeight: '600' }}>{"שקיפות, אמינות ואבחון"}</Text>
+                  <Text variant="small" muted>{"הגדרות הווידג'טים של מסך הבית"}</Text>
+                </View>
+                <Ionicons name="chevron-back" size={20} color={colors.textMuted} />
+              </Card>
+            </Pressable>
           </Section>
         ) : null}
 
