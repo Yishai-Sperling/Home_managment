@@ -5,6 +5,7 @@ import { supabase } from '@/lib/supabase';
 import { useCurrentHouse } from '@/features/house/hooks';
 import type { HomeLocation } from './service';
 import { geofenceSupported, refreshAutoPresence, syncGeofence } from './service';
+import { logGeo } from './log';
 import { readConfig } from './task';
 
 /** מיקום הבית של הבית הנוכחי (או null אם עוד לא נקבע). */
@@ -65,7 +66,7 @@ export async function recheckAutoPresence(houseId: string, home: HomeLocation | 
   const now = Date.now();
   if (now - lastRecheck < minGapMs) return;
   const cfg = await readConfig();
-  if (!cfg?.enabled || cfg.houseId !== houseId) return;
+  if (!cfg?.enabled || cfg.houseId !== houseId) { await logGeo('בדיקה: העדכון האוטומטי לא מופעל במכשיר הזה'); return; }
   lastRecheck = now;
   await refreshAutoPresence(houseId, home);
 }

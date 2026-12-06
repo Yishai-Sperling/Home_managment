@@ -1,10 +1,11 @@
-import React, { useState } from 'react';
+import React, { useCallback, useEffect, useState } from 'react';
 import { Alert, Linking, Switch, View } from 'react-native';
 import * as Haptics from 'expo-haptics';
 import { Button, Card, Chip, Text } from '@/components/ui';
 import { useCurrentHouse } from '@/features/house/hooks';
 import { spacing, useTheme } from '@/theme';
 import { RADIUS_OPTIONS, radiusLabel } from './geo';
+import { clearGeoLog, readGeoLog, type GeoLogEntry } from './log';
 import { useAutoPresenceEnabled, useHomeLocation, useSetHomeLocation } from './hooks';
 import { applyAutoPresence } from './task';
 import { disableAutoPresence, enableAutoPresence, geofenceSupported, getCurrentLatLng, measureAgainstHome } from './service';
@@ -20,6 +21,9 @@ export function AutoPresenceSection() {
   const [busy, setBusy] = useState(false);
   const supported = geofenceSupported();
   const [checkText, setCheckText] = useState<string | null>(null);
+  const [log, setLog] = useState<GeoLogEntry[]>([]);
+  const loadLog = useCallback(() => { readGeoLog().then(setLog); }, []);
+  useEffect(() => { loadLog(); }, [loadLog]);
 
   const checkNow = async () => {
     if (!home || !houseId) return;
@@ -36,7 +40,7 @@ export function AutoPresenceSection() {
       }
       await applyAutoPresence(houseId, r.verdict, true);
       setCheckText(`אתה במרחק ${dist} מ׳ מהבית${acc}, רדיוס ${home.radius} מ׳: ${r.verdict === 'home' ? 'בבית' : 'בחוץ'}. הסטטוס עודכן.`);
-    } finally { setBusy(false); }
+    } finally { setBusy(false); loadLog(); }
   };
 
   const saveHere = () => {
@@ -124,6 +128,22 @@ export function AutoPresenceSection() {
         </View>
       ) : null}
 
+      {supported ? (
+        <View style={{ gap: spacing.xs }}>
+          <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' }}>
+            <Text variant="small" muted>{'יומן זיהוי (אחרונים):'}</Text>
+            <View style={{ flexDirection: 'row', gap: spacing.md }}>
+              <Text variant="small" style={{ color: colors.primary }} onPress={loadLog}>{'רענן'}</Text>
+              <Text variant="small" style={{ color: colors.primary }} onPress={async () => { await clearGeoLog(); setLog([]); }}>{'נקה'}</Text>
+            </View>
+          </View>
+          {log.length === 0 ? <Text variant="small" muted>{'עוד אין רשומות'}</Text> : null}
+          {log.slice(0, 12).map((e, i) => (
+            <Text key={i} variant="small" muted>{`${hhmm(e.t)}  ${e.text}`}</Text>
+          ))}
+        </View>
+      ) : null}
+
       {isAdmin ? (
         <View style={{ gap: spacing.sm, borderTopWidth: 1, borderColor: colors.border, paddingTop: spacing.md }}>
           <Text variant="label" muted>מיקום הבית (מנהל)</Text>
@@ -139,3 +159,8 @@ export function AutoPresenceSection() {
     </Card>
   );
 }
+
+const hhmm = (t: number) => {
+  const d = new Date(t);
+  return `${String(d.getDate()).padStart(2, '0')}/${String(d.getMonth() + 1).padStart(2, '0')} ${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`;
+};

@@ -3,6 +3,7 @@ import * as Device from 'expo-device';
 import * as Location from 'expo-location';
 import { supabase } from '@/lib/supabase';
 import { measureAgainstHome, type HomeLocation } from './measure';
+import { logGeo } from './log';
 import { GEOFENCE_TASK, applyAutoPresence, readConfig, writeConfig } from './task';
 
 
@@ -71,15 +72,18 @@ export async function refreshAutoPresence(houseId: string, home: HomeLocation) {
   try {
     const { data: session } = await supabase.auth.getSession();
     const uid = session.session?.user.id;
-    if (!uid) return;
+    if (!uid) { await logGeo('בדיקה: אין התחברות'); return; }
     const { data: row } = await supabase
       .from('house_members').select('presence, presence_auto, presence_updated_at').eq('house_id', houseId).eq('user_id', uid).maybeSingle();
-    if (row?.presence === 'soon' && !row.presence_auto) return;
+    if (row?.presence === 'soon' && !row.presence_auto) { await logGeo('בדיקה: דילוג, סימנת "חוזר עוד מעט" ידנית'); return; }
     const reading = await measureAgainstHome(home);
-    if (!reading || reading.verdict === 'unknown') return;
+    if (!reading) { await logGeo('בדיקה: אין מיקום (הרשאה/GPS)'); return; }
+    const acc = reading.accuracy != null ? ` ±${Math.round(reading.accuracy)}` : '';
+    await logGeo(`בדיקה: ${Math.round(reading.distance)} מ׳${acc}, רדיוס ${home.radius} → ${reading.verdict}`);
+    if (reading.verdict === 'unknown') return;
     const status = reading.verdict;
     const ageMs = row?.presence_updated_at ? Date.now() - new Date(row.presence_updated_at).getTime() : Infinity;
-    if (row?.presence === status && row.presence_auto && ageMs < 6 * 60 * 60 * 1000) return;
+    if (row?.presence === status && row.presence_auto && ageMs < 6 * 60 * 60 * 1000) { await logGeo(`בדיקה: כבר רשום ${status}, אין צורך לעדכן`); return; }
     await applyAutoPresence(houseId, status, true);
   } catch { /* לא קריטי */ }
 }

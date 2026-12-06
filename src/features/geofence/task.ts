@@ -3,6 +3,7 @@ import * as Location from 'expo-location';
 import * as TaskManager from 'expo-task-manager';
 import { callSetPresence } from '@/features/presence/rpc';
 import { supabase } from '@/lib/supabase';
+import { logGeo } from './log';
 import { measureAgainstHome } from './measure';
 import { shouldApplyPresence, type LastApplied } from './geo';
 
@@ -38,12 +39,13 @@ export async function applyAutoPresence(houseId: string, status: 'home' | 'away'
       const raw = await AsyncStorage.getItem(LAST_KEY);
       last = raw ? (JSON.parse(raw) as LastApplied) : null;
     } catch { /* אין היסטוריה */ }
-    if (!force && !shouldApplyPresence(status, last, now)) return;
+    if (!force && !shouldApplyPresence(status, last, now)) { await logGeo(`דילוג: ${status} זהה לאחרון (פחות מ-2 דק׳)`); return; }
 
     const { data } = await supabase.auth.getSession(); // מרענן טוקן שפג אם צריך
-    if (!data.session) return;
+    if (!data.session) { await logGeo('נכשל: אין התחברות (session)'); return; }
     const { error } = await callSetPresence({ houseId, status, eta: null, auto: true });
     if (!error) await AsyncStorage.setItem(LAST_KEY, JSON.stringify({ status, at: now }));
+    await logGeo(error ? `נכשל בשליחת ${status}: ${error.message}` : `נשלח לשרת: ${status}`);
   } catch { /* ברקע: לא להפיל את המשימה */ }
 }
 
@@ -51,14 +53,15 @@ export async function applyAutoPresence(houseId: string, status: 'home' | 'away'
 TaskManager.defineTask<{ eventType: Location.GeofencingEventType; region: Location.LocationRegion }>(
   GEOFENCE_TASK,
   async ({ data, error }) => {
-    if (error || !data) return;
+    if (error || !data) { await logGeo(`אירוע גדר עם שגיאה: ${error?.message ?? 'ללא נתונים'}`); return; }
     const cfg = await readConfig();
-    if (!cfg?.enabled) return;
     const status = data.eventType === Location.GeofencingEventType.Enter ? 'home' : 'away';
+    await logGeo(`אירוע גדר: ${status === 'home' ? 'כניסה' : 'יציאה'}${cfg?.enabled ? '' : ' (המכשיר לא מופעל, מתעלם)'}`);
+    if (!cfg?.enabled) return;
     // "יצאתי" מאומת במדידה טרייה: אירוע יציאה שגוי בקצה האזור היה מסמן "בחוץ" למי שנמצא בבית
     if (status === 'away' && cfg.home) {
       const reading = await measureAgainstHome(cfg.home, true);
-      if (reading?.verdict === 'home') return;
+      if (reading?.verdict === 'home') { await logGeo(`יציאה בוטלה: המדידה מראה בבית (${Math.round(reading.distance)} מ׳)`); return; }
     }
     await applyAutoPresence(cfg.houseId, status);
   },
