@@ -54,6 +54,7 @@ export function RootGate() {
         <Stack.Screen name="settings" />
         <Stack.Screen name="info" />
         <Stack.Screen name="widgets" />
+        <Stack.Screen name="diagnostics" />
       </Stack.Protected>
     </Stack>
   );

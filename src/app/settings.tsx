@@ -297,7 +297,7 @@ export default function SettingsScreen() {
             <Pressable onPress={() => router.push('/widgets')} accessibilityRole="button" accessibilityLabel="הגדרות ווידג'טים">
               <Card style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' }}>
                 <View style={{ flex: 1, gap: 2 }}>
-                  <Text style={{ fontWeight: '600' }}>{"שקיפות, אמינות ואבחון"}</Text>
+                  <Text style={{ fontWeight: '600' }}>{"שקיפות ותצוגה"}</Text>
                   <Text variant="small" muted>{"הגדרות הווידג'טים של מסך הבית"}</Text>
                 </View>
                 <Ionicons name="chevron-back" size={20} color={colors.textMuted} />
@@ -348,6 +348,9 @@ export default function SettingsScreen() {
           </Section>
         ) : null}
 
+        <Pressable onPress={() => router.push('/diagnostics')} accessibilityRole="button" accessibilityLabel="אבחון" style={{ alignItems: 'center', paddingVertical: spacing.sm }}>
+          <Text variant="small" style={{ color: colors.primary }}>{'אבחון (זיהוי בבית וווידג\'טים)'}</Text>
+        </Pressable>
         <Text variant="small" muted style={{ textAlign: 'center' }}>{versionLabel()}</Text>
       </ScrollView>
       </KeyboardAvoidingView>
