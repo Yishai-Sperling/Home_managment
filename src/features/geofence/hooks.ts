@@ -6,7 +6,7 @@ import { useCurrentHouse } from '@/features/house/hooks';
 import type { HomeLocation } from './service';
 import { geofenceSupported, refreshAutoPresence, syncGeofence } from './service';
 import { logGeo } from './log';
-import { readConfig } from './task';
+import { flushPendingPresence, readConfig } from './task';
 
 /** מיקום הבית של הבית הנוכחי (או null אם עוד לא נקבע). */
 export function useHomeLocation(): HomeLocation | null {
@@ -62,7 +62,9 @@ let lastRecheck = 0;
 
 /** מודד שוב איפה אני ומעדכן "בבית/בחוץ" (אם העדכון האוטומטי מופעל במכשיר הזה). מוגבל לפעם ב-`minGapMs`. */
 export async function recheckAutoPresence(houseId: string, home: HomeLocation | null, minGapMs = 0) {
-  if (!home || !geofenceSupported()) return;
+  if (!geofenceSupported()) return;
+  await flushPendingPresence();
+  if (!home) return;
   const now = Date.now();
   if (now - lastRecheck < minGapMs) return;
   const cfg = await readConfig();

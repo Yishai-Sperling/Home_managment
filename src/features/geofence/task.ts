@@ -30,8 +30,26 @@ export async function writeConfig(cfg: GeofenceConfig | null) {
   } catch { /* לא קריטי */ }
 }
 
-/** שולח "בבית"/"בחוץ" לשרת (עם הגנה מפני ריצוד). רץ גם ברקע, כשהאפליקציה סגורה. */
-export async function applyAutoPresence(houseId: string, status: 'home' | 'away', force = false) {
+const PENDING_KEY = 'geofence:pending';
+const PENDING_MAX_AGE_MS = 6 * 60 * 60 * 1000;
+const RETRY_DELAYS_MS = [0, 7000, 15000];
+const sleep = (ms: number) => new Promise<void>((r) => setTimeout(r, ms));
+
+interface Pending { houseId: string; status: 'home' | 'away'; at: number }
+
+async function setPending(p: Pending) {
+  try { await AsyncStorage.setItem(PENDING_KEY, JSON.stringify(p)); } catch { /* לא קריטי */ }
+}
+async function clearPending() {
+  try { await AsyncStorage.removeItem(PENDING_KEY); } catch { /* לא קריטי */ }
+}
+
+/**
+ * שולח "בבית"/"בחוץ" לשרת (עם הגנה מפני ריצוד). רץ גם ברקע, כשהאפליקציה סגורה.
+ * בכשל (למשל אין אינטרנט ברגע ההגעה לבית) מנסה שוב כמה פעמים, ואם עדיין נכשל שומר "ממתין"
+ * שיישלח בפעם הבאה שהאפליקציה מתעוררת (פתיחה, ווידג'ט, הודעה שקטה).
+ */
+export async function applyAutoPresence(houseId: string, status: 'home' | 'away', force = false, delays: number[] = RETRY_DELAYS_MS) {
   try {
     const now = Date.now();
     let last: LastApplied | null = null;
@@ -41,12 +59,36 @@ export async function applyAutoPresence(houseId: string, status: 'home' | 'away'
     } catch { /* אין היסטוריה */ }
     if (!force && !shouldApplyPresence(status, last, now)) { await logGeo(`דילוג: ${status} זהה לאחרון (פחות מ-2 דק׳)`); return; }
 
-    const { data } = await supabase.auth.getSession(); // מרענן טוקן שפג אם צריך
-    if (!data.session) { await logGeo('נכשל: אין התחברות (session)'); return; }
-    const { error } = await callSetPresence({ houseId, status, eta: null, auto: true });
-    if (!error) await AsyncStorage.setItem(LAST_KEY, JSON.stringify({ status, at: now }));
-    await logGeo(error ? `נכשל בשליחת ${status}: ${error.message}` : `נשלח לשרת: ${status}`);
+    let failure = 'אין התחברות (session)';
+    for (const wait of delays) {
+      if (wait) await sleep(wait);
+      const { data } = await supabase.auth.getSession(); // מרענן טוקן שפג אם צריך
+      if (!data.session) { failure = 'אין התחברות (session)'; continue; }
+      const { error } = await callSetPresence({ houseId, status, eta: null, auto: true });
+      if (!error) {
+        await AsyncStorage.setItem(LAST_KEY, JSON.stringify({ status, at: now }));
+        await clearPending();
+        await logGeo(`נשלח לשרת: ${status}`);
+        return;
+      }
+      failure = error.message;
+    }
+    await setPending({ houseId, status, at: now });
+    await logGeo(`נכשל בשליחת ${status}: ${failure}. יישלח שוב כשהאפליקציה תתעורר`);
   } catch { /* ברקע: לא להפיל את המשימה */ }
+}
+
+/** שולח עדכון "בבית/בחוץ" שנכשל קודם (אם יש), בניסיון אחד. נקרא בכל התעוררות של האפליקציה. */
+export async function flushPendingPresence() {
+  try {
+    const raw = await AsyncStorage.getItem(PENDING_KEY);
+    if (!raw) return;
+    const p = JSON.parse(raw) as Pending;
+    const cfg = await readConfig();
+    if (!cfg?.enabled || cfg.houseId !== p.houseId || Date.now() - p.at > PENDING_MAX_AGE_MS) { await clearPending(); return; }
+    await logGeo(`שולח שוב עדכון שנכשל: ${p.status}`);
+    await applyAutoPresence(p.houseId, p.status, true, [0]);
+  } catch { /* לא קריטי */ }
 }
 
 // חייב להיות מוגדר בטעינת האפליקציה (גם כשהמערכת מעירה אותה ברקע): מיובא מ-index.js

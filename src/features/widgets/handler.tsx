@@ -42,6 +42,14 @@ function errorWidget(message: string) {
   );
 }
 
+/** שולח עדכון "בבית/בחוץ" שנכשל קודם (למשל בלי אינטרנט ברגע ההגעה), בכל התעוררות של הווידג'ט. */
+async function flushPresence() {
+  try {
+    const { flushPendingPresence } = await import('@/features/geofence/task');
+    await flushPendingPresence();
+  } catch { /* לא קריטי */ }
+}
+
 async function widgetTaskHandler(props: WidgetTaskHandlerProps) {
   if (props.widgetAction === 'WIDGET_DELETED') return;
   const name = props.widgetInfo.widgetName;
@@ -51,7 +59,8 @@ async function widgetTaskHandler(props: WidgetTaskHandlerProps) {
     const opacity = await readOpacity();
     const scroll = (await readShoppingMode()) === 'scroll';
     props.renderWidget(draw(name, props.widgetInfo, cached?.result ?? { state: 'loading' }, opacity, cached?.at, scroll));
-    // שלב 2: מביאים נתונים טריים ומציירים שוב
+    // שלב 2: שולחים עדכון נוכחות שנכשל קודם (אם יש), מביאים נתונים טריים ומציירים שוב
+    await flushPresence();
     const { result, at } = await resolveWidget(name, `system:${props.widgetAction}`);
     props.renderWidget(draw(name, props.widgetInfo, result, opacity, at, scroll));
   } catch (e) {
@@ -68,6 +77,7 @@ export function registerWidgets() {
 
 /** מרענן את כל הווידג'טים שמוצגים במסך הבית (מהאפליקציה, אחרי שינוי נתונים). */
 export async function refreshWidgets(source = 'app') {
+  void flushPresence();
   try {
     await Promise.all(
       Object.values(WIDGET_NAMES).map((widgetName) =>

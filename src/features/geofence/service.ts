@@ -28,6 +28,8 @@ export async function ensureGeofencePermissions(): Promise<PermissionResult> {
 }
 
 async function startGeofence(home: HomeLocation) {
+  // רישום מחדש גורם לאנדרואיד לדווח "כניסה" ראשונית אם אתה כבר בבית, ולכן מסמנים זאת ביומן
+  await logGeo('רישום גדר מחדש (עשוי להפיק אירוע כניסה ראשוני)');
   await Location.startGeofencingAsync(GEOFENCE_TASK, [
     { identifier: 'home', latitude: home.lat, longitude: home.lng, radius: home.radius, notifyOnEnter: true, notifyOnExit: true },
   ]);
