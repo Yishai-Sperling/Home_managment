@@ -16,7 +16,7 @@ function asObject(v: unknown): Record<string, unknown> | null {
  * מחלץ את הפעולה מתוך מטען משימת הרקע. ב-Android הנתונים מגיעים כמחרוזת JSON (dataString),
  * ולפעמים עטופים בשדה body. מחזיר רק מזהים של תזכורות (מתחילים ב-reminder:).
  */
-export function parseReminderAction(payload: unknown): ReminderAction | null {
+function candidatesOf(payload: unknown): (Record<string, unknown> | null)[] | null {
   const root = asObject(payload);
   if (!root) return null;
   const candidates: (Record<string, unknown> | null)[] = [
@@ -25,6 +25,24 @@ export function parseReminderAction(payload: unknown): ReminderAction | null {
   for (const c of [...candidates]) {
     if (c) candidates.push(asObject(c.body), asObject(c.data));
   }
+  return candidates;
+}
+
+const WIDGET_SCREENS = ['home', 'shopping'];
+
+/**
+ * האם הודעה שהתקבלה ברקע צריכה לרענן ווידג'טים: הודעה שקטה ייעודית, או התראה רגילה על "מי בבית"/קניות.
+ * התראה רגילה מוגדרת "גלויה למשתמש", ולכן אנדרואיד מעביר אותה מיד גם במצב חיסכון, בניגוד להודעה שקטה.
+ */
+export function wantsWidgetRefresh(payload: unknown): boolean {
+  const candidates = candidatesOf(payload);
+  if (!candidates) return false;
+  return candidates.some((c) => !!c && (c.action === 'refresh-widgets' || (typeof c.screen === 'string' && WIDGET_SCREENS.includes(c.screen))));
+}
+
+export function parseReminderAction(payload: unknown): ReminderAction | null {
+  const candidates = candidatesOf(payload);
+  if (!candidates) return null;
   for (const c of candidates) {
     if (c && c.action === 'refresh-widgets') return { action: 'refresh-widgets' };
     if (c && c.action === 'cancel-reminders' && Array.isArray(c.ids)) {

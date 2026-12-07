@@ -1,7 +1,7 @@
 import { Platform } from 'react-native';
 import * as Notifications from 'expo-notifications';
 import * as TaskManager from 'expo-task-manager';
-import { parseReminderAction } from './reminderAction';
+import { parseReminderAction, wantsWidgetRefresh } from './reminderAction';
 
 export const REMINDER_TASK = 'house-reminder-actions';
 
@@ -12,12 +12,14 @@ TaskManager.defineTask(REMINDER_TASK, async ({ data }) => {
     const action = parseReminderAction(data);
     if (action?.action === 'cancel-reminders') {
       await Promise.all(action.ids.map((id) => Notifications.cancelScheduledNotificationAsync(id).catch(() => {})));
-    } else if (action?.action === 'refresh-widgets') {
-      // הודעה שקטה מהשרת (מישהו הגיע/יצא, פריט נוסף): מרעננים את הווידג'טים גם כשהאפליקציה סגורה
+    } else if (wantsWidgetRefresh(data)) {
+      // הודעה שקטה מהשרת, או התראה רגילה על "מי בבית"/קניות: מרעננים את הווידג'טים גם כשהאפליקציה סגורה
+      const silent = action?.action === 'refresh-widgets' || JSON.stringify(data ?? '').includes('refresh-widgets');
+      const source = silent ? 'push' : 'push-visible';
       const { logRefresh } = await import('@/features/widgets/log');
-      await logRefresh({ source: 'push', ok: true, note: 'received' });
+      await logRefresh({ source, ok: true, note: 'received' });
       const { refreshWidgets } = await import('@/features/widgets/handler');
-      await refreshWidgets('push');
+      await refreshWidgets(source);
     }
   } catch {
     // משימת רקע לעולם לא זורקת

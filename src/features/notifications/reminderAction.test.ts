@@ -1,5 +1,5 @@
 import { describe, expect, it } from '@jest/globals';
-import { parseReminderAction } from './reminderAction';
+import { parseReminderAction, wantsWidgetRefresh } from './reminderAction';
 
 const action = { action: 'cancel-reminders', ids: ['reminder:event:1', 'other:2'] };
 
@@ -22,5 +22,18 @@ describe('parseReminderAction', () => {
   });
   it('reads a refresh-widgets action', () => {
     expect(parseReminderAction({ data: { dataString: JSON.stringify({ action: 'refresh-widgets' }) } })).toEqual({ action: 'refresh-widgets' });
+  });
+});
+
+describe('wantsWidgetRefresh', () => {
+  it('is true for the silent refresh and for visible home/shopping notifications', () => {
+    expect(wantsWidgetRefresh({ data: { dataString: JSON.stringify({ action: 'refresh-widgets' }) } })).toBe(true);
+    expect(wantsWidgetRefresh({ data: { dataString: JSON.stringify({ screen: 'home' }) } })).toBe(true);
+    expect(wantsWidgetRefresh({ data: { screen: 'shopping' } })).toBe(true);
+  });
+  it('is false for other notifications and junk', () => {
+    expect(wantsWidgetRefresh({ data: { screen: 'issues' } })).toBe(false);
+    expect(wantsWidgetRefresh(null)).toBe(false);
+    expect(wantsWidgetRefresh('x')).toBe(false);
   });
 });
