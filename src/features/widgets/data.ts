@@ -109,7 +109,10 @@ export async function loadPresence(): Promise<WidgetData<MemberSnapshot[]>> {
       .order('joined_at');
     if (error) return { state: 'error' };
     const ids = (members ?? []).map((m) => m.user_id as string);
-    const { data: profs } = ids.length ? await supabase.from('profiles').select('*').in('id', ids) : { data: [] };
+    const { data: profs, error: profsError } = ids.length ? await supabase.from('profiles').select('*').in('id', ids) : { data: [], error: null };
+    // בלי כל השמות (הבקשה נפלה ברשת, או תשובה ריקה/חלקית) לא מציירים "דייר" ו-"?": זו תקלה זמנית, והווידג'ט ישאיר את העותק האחרון.
+    const found = new Set((profs ?? []).map((p) => p.id as string));
+    if (profsError || ids.some((id) => !found.has(id))) return { state: 'error' };
     const names = new Map((profs ?? []).map((p) => [p.id as string, ((p.full_name as string | null) ?? '').trim()]));
     const chosen = new Map((profs ?? []).map((p) => [p.id as string, (p.avatar_color as string | null) ?? null]));
     const colors = assignAvatarColors(ids.map((id) => ({ id, color: chosen.get(id) ?? null }))); // אותם צבעים כמו באפליקציה
