@@ -10,6 +10,9 @@ const mocks = {
 jest.mock('./data', () => mocks);
 const mockLogRefresh = jest.fn<(e: unknown) => Promise<void>>(async () => {});
 jest.mock('./log', () => ({ logRefresh: mockLogRefresh }));
+const mockScheduleRetry = jest.fn<(widget: string) => Promise<boolean>>(async () => true);
+const mockClearRetry = jest.fn<(widget: string) => Promise<void>>(async () => {});
+jest.mock('./retry', () => ({ scheduleRetry: mockScheduleRetry, clearRetry: mockClearRetry }));
 
 // eslint-disable-next-line @typescript-eslint/no-require-imports
 const { resolveWidget } = require('./pipeline') as typeof import('./pipeline');
@@ -69,5 +72,29 @@ describe('resolveWidget', () => {
     mocks.loadShopping.mockResolvedValue(ok);
     await resolveWidget('ShoppingWidget', 'push');
     expect(mockLogRefresh).toHaveBeenCalledWith({ source: 'push', widget: 'ShoppingWidget', ok: true });
+  });
+
+  it('schedules a retry when the refresh fails, even with a cached copy to show', async () => {
+    mocks.loadShopping.mockResolvedValue({ state: 'error' });
+    mocks.readCache.mockResolvedValue({ at: 1234, result: ok });
+    await resolveWidget('ShoppingWidget', 'push');
+    expect(mockScheduleRetry).toHaveBeenCalledWith('ShoppingWidget');
+    expect(mockLogRefresh).toHaveBeenCalledWith({ source: 'push', widget: 'ShoppingWidget', ok: false, note: 'error, retry scheduled' });
+  });
+
+  it('resets the retries after a success, and never retries a sign-out', async () => {
+    mocks.loadShopping.mockResolvedValue(ok);
+    await resolveWidget('ShoppingWidget');
+    expect(mockClearRetry).toHaveBeenCalledWith('ShoppingWidget');
+    mocks.loadShopping.mockResolvedValue({ state: 'signed-out' });
+    await resolveWidget('ShoppingWidget');
+    expect(mockScheduleRetry).not.toHaveBeenCalled();
+  });
+
+  it('refetches names only when the app itself asks', async () => {
+    mocks.loadPresence.mockResolvedValue(ok);
+    await resolveWidget('WhoIsHomeWidget', 'push');
+    await resolveWidget('WhoIsHomeWidget', 'open');
+    expect(mocks.loadPresence.mock.calls).toEqual([[{ freshNames: false }], [{ freshNames: true }]]);
   });
 });

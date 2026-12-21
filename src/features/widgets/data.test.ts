@@ -1,10 +1,10 @@
 import { beforeEach, describe, expect, it, jest } from '@jest/globals';
-import { loadPresence, loadShopping } from './data';
+import { clearCache, loadPresence, loadShopping } from './data';
 import { resolveWidget } from './pipeline';
 
 const mockProfile = jest.fn<() => Promise<unknown>>();
 const mockMembers = jest.fn<() => Promise<unknown>>();
-const mockNames = jest.fn<() => Promise<unknown>>();
+const mockSelect = jest.fn<(columns: string) => void>();
 const mockStore = new Map<string, string>();
 
 jest.mock('@react-native-async-storage/async-storage', () => ({
@@ -17,11 +17,11 @@ jest.mock('@/lib/supabase', () => ({
   supabase: {
     auth: { getSession: async () => ({ data: { session: { user: { id: 'u' } } } }) },
     from: (table: string) => ({
-      select: () => ({
-        // profiles: eq().maybeSingle() לפרופיל שלי, in() לשמות. house_members: eq().order()
-        eq: () => (table === 'house_members' ? { order: () => mockMembers() } : { maybeSingle: () => mockProfile() }),
-        in: () => mockNames(),
-      }),
+      select: (columns: string) => {
+        if (table === 'house_members') mockSelect(columns);
+        // profiles: eq().maybeSingle() לפרופיל שלי. house_members: eq().order()
+        return { eq: () => (table === 'house_members' ? { order: () => mockMembers() } : { maybeSingle: () => mockProfile() }) };
+      },
     }),
   },
 }));
@@ -50,25 +50,60 @@ describe('הקשר הבית בווידג\'ט', () => {
 });
 
 describe('שמות הדיירים בווידג\'ט "מי בבית"', () => {
-  const members = [{ user_id: 'a', presence: 'home' }, { user_id: 'b', presence: 'away' }];
-  const profiles = [{ id: 'a', full_name: 'דנה כהן' }, { id: 'b', full_name: 'יוסי לוי' }];
-  const failures = [
-    ['שגיאה (הבקשה לא הגיעה לשרת)', { data: null, error: { message: 'TypeError: Network request failed' } }],
-    ['תשובה ריקה', { data: [], error: null }],
-    ['תשובה חלקית', { data: [profiles[0]], error: null }],
-  ] as const;
+  const dana = { full_name: 'דנה כהן', avatar_color: null };
+  const yossi = { full_name: 'יוסי לוי', avatar_color: null };
+  const rows = (a: object | null = dana, b: object | null = yossi) => ({
+    data: [{ user_id: 'a', presence: 'home', profile: a }, { user_id: 'b', presence: 'away', profile: b }],
+    error: null,
+  });
+  const joined = () => mockSelect.mock.calls.map(([columns]) => columns.includes('profiles('));
 
   beforeEach(() => {
     mockProfile.mockResolvedValue({ data: { current_house_id: 'h' }, error: null });
-    mockMembers.mockResolvedValue({ data: members, error: null });
+    mockMembers.mockResolvedValue(rows());
   });
 
-  it.each(failures)('%s בקריאת השמות משאירה את השמות האחרונים', async (_label, response) => {
-    mockNames.mockResolvedValue({ data: profiles, error: null });
-    const good = await resolveWidget('WhoIsHomeWidget');
+  it('בפעם הראשונה הדיירים והשמות מגיעים בשאילתה אחת, ואחר כך מתרעננת רק הנוכחות', async () => {
+    await loadPresence();
+    const second = await loadPresence();
+    expect(joined()).toEqual([true, false]);
+    expect(second).toMatchObject({ state: 'ok', data: [{ name: 'דנה', initials: 'דכ' }, { name: 'יוסי' }] });
+  });
 
-    mockNames.mockResolvedValue(response);
-    const after = await resolveWidget('WhoIsHomeWidget');
+  it('דייר שלא שמור בטלפון מביא שוב את השמות', async () => {
+    await loadPresence();
+    const withNew = [...rows().data, { user_id: 'c', presence: 'home', profile: { full_name: 'נועה', avatar_color: null } }];
+    mockMembers.mockResolvedValue({ data: withNew, error: null });
+    const result = await loadPresence();
+    expect(joined()).toEqual([true, false, true]);
+    expect(result).toMatchObject({ data: expect.arrayContaining([expect.objectContaining({ name: 'נועה' })]) });
+  });
+
+  it('רענון מלא (פתיחת האפליקציה) ושמות בני יותר מיום מביאים את השמות מחדש', async () => {
+    await loadPresence();
+    await loadPresence({ freshNames: true });
+    const now = jest.spyOn(Date, 'now').mockReturnValue(Date.now() + 25 * 60 * 60 * 1000);
+    await loadPresence();
+    now.mockRestore();
+    expect(joined()).toEqual([true, true, true]);
+  });
+
+  it('התנתקות מוחקת גם את השמות השמורים', async () => {
+    await loadPresence();
+    await clearCache();
+    expect(mockStore.size).toBe(0);
+  });
+
+  const failures = [
+    ['שגיאה (הבקשה לא הגיעה לשרת)', { data: null, error: { message: 'TypeError: Network request failed' } }],
+    ['דייר בלי פרופיל בתשובה', rows(dana, null)],
+  ] as const;
+
+  it.each(failures)('%s משאירה את השמות האחרונים', async (_label, response) => {
+    const good = await resolveWidget('WhoIsHomeWidget', 'open');
+
+    mockMembers.mockResolvedValue(response);
+    const after = await resolveWidget('WhoIsHomeWidget', 'open');
 
     expect(after.result).toEqual(good.result);
     expect(after.result).toMatchObject({ data: [{ name: 'דנה', initials: 'דכ' }, { name: 'יוסי' }] });
@@ -77,7 +112,7 @@ describe('שמות הדיירים בווידג\'ט "מי בבית"', () => {
   });
 
   it('דייר שבאמת אין לו שם מוצג כ"דייר"', async () => {
-    mockNames.mockResolvedValue({ data: [profiles[0], { id: 'b', full_name: null }], error: null });
+    mockMembers.mockResolvedValue(rows(dana, { full_name: null, avatar_color: null }));
     expect(await loadPresence()).toMatchObject({ state: 'ok', data: [{ name: 'דנה' }, { name: 'דייר', initials: '?' }] });
   });
 });

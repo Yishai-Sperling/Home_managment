@@ -29,6 +29,25 @@ export type WidgetData<T> =
 
 const CACHE_PREFIX = 'widget:cache:';
 
+// שמות וצבעים משתנים לעיתים רחוקות: נשמרים בטלפון, ובכל רענון ברקע נמשכת רק הנוכחות
+const NAMES_KEY = 'widget:names';
+const NAMES_TTL_MS = 24 * 60 * 60 * 1000;
+type People = Record<string, { name: string; color: string | null }>;
+
+async function readNames(): Promise<People | null> {
+  try {
+    const raw = await AsyncStorage.getItem(NAMES_KEY);
+    const parsed = raw ? (JSON.parse(raw) as { at: number; people: People }) : null;
+    return parsed && Date.now() - parsed.at < NAMES_TTL_MS ? parsed.people : null;
+  } catch {
+    return null;
+  }
+}
+
+async function writeNames(people: People) {
+  try { await AsyncStorage.setItem(NAMES_KEY, JSON.stringify({ at: Date.now(), people })); } catch { /* לא קריטי */ }
+}
+
 export interface CachedWidget<T> { at: number; result: T }
 
 /** עותק אחרון של הנתונים (עם זמן השמירה), כדי שהווידג'ט יוצג מיד (גם בהוספה חוזרת) ויתרענן אחר כך. */
@@ -52,7 +71,9 @@ export async function writeCache<T>(name: string, result: T) {
 export async function clearCache(name?: string) {
   try {
     const names = name ? [name] : ['ShoppingWidget', 'WhoIsHomeWidget'];
-    await Promise.all(names.map((n) => AsyncStorage.removeItem(CACHE_PREFIX + n)));
+    const keys = names.map((n) => CACHE_PREFIX + n);
+    if (!name) keys.push(NAMES_KEY); // ניקוי מלא (התנתקות)
+    await Promise.all(keys.map((k) => AsyncStorage.removeItem(k)));
   } catch { /* לא קריטי */ }
 }
 
@@ -98,30 +119,49 @@ export async function loadShopping(limit = 50): Promise<WidgetData<ShoppingSnaps
   }
 }
 
-export async function loadPresence(): Promise<WidgetData<MemberSnapshot[]>> {
+const MEMBER_COLUMNS = 'user_id, presence, presence_eta, presence_updated_at, presence_auto';
+
+interface MemberRow {
+  user_id: string;
+  presence: PresenceStatus | null;
+  presence_eta: string | null;
+  presence_updated_at: string | null;
+  presence_auto: boolean | null;
+  profile?: { full_name: string | null; avatar_color: string | null } | null;
+}
+
+/** הדיירים לפי סדר ההצטרפות. עם withNames השמות מגיעים באותה שאילתה (join), כך שאין תשובה חלקית. */
+async function fetchMembers(houseId: string, withNames: boolean): Promise<MemberRow[] | null> {
+  const columns: string = withNames ? `${MEMBER_COLUMNS}, profile:profiles(full_name, avatar_color)` : MEMBER_COLUMNS;
+  const { data, error } = await supabase.from('house_members').select(columns).eq('house_id', houseId).order('joined_at');
+  return error ? null : ((data ?? []) as unknown as MemberRow[]);
+}
+
+export async function loadPresence({ freshNames = false }: { freshNames?: boolean } = {}): Promise<WidgetData<MemberSnapshot[]>> {
   try {
     const ctx = await houseContext();
     if (ctx.state !== 'ok') return ctx;
-    const { data: members, error } = await supabase
-      .from('house_members')
-      .select('user_id, presence, presence_eta, presence_updated_at, presence_auto')
-      .eq('house_id', ctx.houseId)
-      .order('joined_at');
-    if (error) return { state: 'error' };
-    const ids = (members ?? []).map((m) => m.user_id as string);
-    const { data: profs, error: profsError } = ids.length ? await supabase.from('profiles').select('*').in('id', ids) : { data: [], error: null };
-    // בלי כל השמות (הבקשה נפלה ברשת, או תשובה ריקה/חלקית) לא מציירים "דייר" ו-"?": זו תקלה זמנית, והווידג'ט ישאיר את העותק האחרון.
-    const found = new Set((profs ?? []).map((p) => p.id as string));
-    if (profsError || ids.some((id) => !found.has(id))) return { state: 'error' };
-    const names = new Map((profs ?? []).map((p) => [p.id as string, ((p.full_name as string | null) ?? '').trim()]));
-    const chosen = new Map((profs ?? []).map((p) => [p.id as string, (p.avatar_color as string | null) ?? null]));
-    const colors = assignAvatarColors(ids.map((id) => ({ id, color: chosen.get(id) ?? null }))); // אותם צבעים כמו באפליקציה
-    const sorted = sortByPresence(members ?? []);
+    let people = freshNames ? null : await readNames();
+    let members = await fetchMembers(ctx.houseId, !people);
+    // דייר חדש שעוד לא שמור בטלפון: מביאים הכל מחדש
+    if (people && members?.some((m) => !people![m.user_id])) {
+      people = null;
+      members = await fetchMembers(ctx.houseId, true);
+    }
+    if (!members) return { state: 'error' };
+    if (!people) {
+      // דייר בלי פרופיל בתשובה: לא מציירים "דייר" ו-"?", הווידג'ט ישאיר את העותק האחרון
+      if (members.some((m) => !m.profile)) return { state: 'error' };
+      people = Object.fromEntries(members.map((m) => [m.user_id, { name: (m.profile!.full_name ?? '').trim(), color: m.profile!.avatar_color ?? null }]));
+      await writeNames(people);
+    }
+    const ids = members.map((m) => m.user_id);
+    const colors = assignAvatarColors(ids.map((id) => ({ id, color: people![id].color }))); // אותם צבעים כמו באפליקציה
     return {
       state: 'ok',
-      data: sorted.map((m) => {
-        const id = m.user_id as string;
-        const full = names.get(id) ?? '';
+      data: sortByPresence(members).map((m) => {
+        const id = m.user_id;
+        const full = people![id].name;
         return {
           id,
           name: full.split(/\s+/)[0] || 'דייר',
