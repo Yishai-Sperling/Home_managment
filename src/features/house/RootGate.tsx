@@ -1,12 +1,14 @@
 import React from 'react';
-import { ActivityIndicator } from 'react-native';
+import { ActivityIndicator, Text } from 'react-native';
 import { Stack } from 'expo-router';
-import { Screen } from '@/components/ui';
+import { Button, Screen } from '@/components/ui';
 import { useProfile, useSession } from '@/lib/session';
+import { supabase } from '@/lib/supabase';
 import { useTheme } from '@/theme';
 import { usePushRegistration } from '@/features/notifications/usePushRegistration';
 import { useReminders } from '@/features/notifications/useReminders';
 import { useGeofenceSync, useRecheckPresence } from '@/features/geofence/hooks';
+import { gateState } from '@/features/house/gate';
 import { useHouses } from '@/features/house/hooks';
 import { useAfterStartup } from '@/lib/useAfterStartup';
 import { useWidgetSync } from '@/features/widgets/useWidgetSync';
@@ -20,9 +22,9 @@ export function RootGate() {
   const { session, loading } = useSession();
   const profile = useProfile();
   const { colors } = useTheme();
-  const waiting = loading || (!!session && profile.isLoading);
+  const gate = gateState({ sessionLoading: loading, signedIn: !!session, profile });
   useHouses(); // נטען במקביל לפרופיל (ולא אחריו), כדי שכותרת הבית תהיה מוכנה כשהמסך הראשון נפתח
-  const hasHouseNow = !!session && !!profile.data?.current_house_id;
+  const hasHouseNow = gate === 'ready';
   const afterStartup = useAfterStartup();
   usePushRegistration(hasHouseNow, afterStartup);
   useReminders(hasHouseNow && afterStartup);
@@ -30,7 +32,7 @@ export function RootGate() {
   useRecheckPresence();
   useWidgetSync(hasHouseNow && afterStartup);
 
-  if (waiting) {
+  if (gate === 'loading') {
     return (
       <Screen style={{ alignItems: 'center', justifyContent: 'center' }}>
         <ActivityIndicator color={colors.primary} size="large" />
@@ -38,8 +40,19 @@ export function RootGate() {
     );
   }
 
+  // הפרופיל לא נטען (אין רשת, טוקן שפג): לא יודעים אם יש בית, ולכן לא מציעים להצטרף או ליצור
+  if (gate === 'error') {
+    return (
+      <Screen style={{ justifyContent: 'center', gap: 12, padding: 24 }}>
+        <Text style={{ color: colors.text, fontSize: 16, textAlign: 'center' }}>לא הצלחנו לטעון את הנתונים. בדקו את החיבור לאינטרנט.</Text>
+        <Button title="נסו שוב" loading={profile.isFetching} onPress={() => { profile.refetch(); }} />
+        <Button title="התנתקות" variant="ghost" onPress={() => { supabase.auth.signOut(); }} />
+      </Screen>
+    );
+  }
+
   const signedIn = !!session;
-  const hasHouse = signedIn && !!profile.data?.current_house_id;
+  const hasHouse = gate === 'ready';
 
   return (
     <Stack screenOptions={{ headerShown: false, contentStyle: { backgroundColor: colors.bg } }}>

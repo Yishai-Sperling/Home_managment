@@ -73,8 +73,10 @@ async function houseContext(): Promise<{ state: 'ok'; houseId: string } | { stat
     // רק אם אין בכלל סשן שמור בטלפון, זו התנתקות אמיתית. אחרת זו תקלה זמנית, והווידג'ט ישאיר את העותק האחרון.
     return (await hasStoredSession()) ? { state: 'error' } : { state: 'signed-out' };
   }
-  const { data: profile } = await supabase.from('profiles').select('current_house_id').eq('id', uid).maybeSingle();
-  const houseId = profile?.current_house_id as string | null | undefined;
+  const { data: profile, error } = await supabase.from('profiles').select('current_house_id').eq('id', uid).maybeSingle();
+  // "אין בית" רק כשהפרופיל באמת נקרא. שגיאה או תשובה ריקה הן תקלה זמנית, והווידג'ט ישאיר את העותק האחרון.
+  if (error || !profile) return { state: 'error' };
+  const houseId = profile.current_house_id as string | null;
   return houseId ? { state: 'ok', houseId } : { state: 'no-house' };
 }
 
