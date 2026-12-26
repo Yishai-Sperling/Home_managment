@@ -43,6 +43,9 @@ export default function TabsLayout() {
       tabBarActiveTintColor: colors.ink, tabBarInactiveTintColor: colors.textMuted,
       tabBarLabelStyle: { fontFamily: familyFor(500), fontWeight: 'normal' },
       tabBarStyle: { backgroundColor: colors.surface, borderTopColor: colors.border, ...webBar },
+      // רקע כהה/בהיר לפי הערכה גם בזמן המעבר, ומעבר עמעום קצר במקום הבזק
+      sceneStyle: { backgroundColor: colors.bg },
+      animation: 'fade',
     }}>
       {tabs.map((t) => (
         <Tabs.Screen key={t.name} name={t.name} options={{ title: t.title, tabBarIcon: ({ color, size, focused }) => <TabIcon name={t.icon} color={color as string} size={size} focused={focused} /> }} />

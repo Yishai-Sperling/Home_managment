@@ -13,6 +13,7 @@ import { persister, queryClient } from '@/lib/queryClient';
 import { ensureRTL } from '@/lib/rtl';
 import { SessionProvider } from '@/lib/session';
 import { useTheme } from '@/theme';
+import { DarkTheme, DefaultTheme, ThemeProvider } from 'expo-router';
 import {
   useFonts, IBMPlexSansHebrew_300Light, IBMPlexSansHebrew_400Regular, IBMPlexSansHebrew_500Medium,
   IBMPlexSansHebrew_600SemiBold, IBMPlexSansHebrew_700Bold,
@@ -21,7 +22,10 @@ import {
 ensureRTL();
 
 export default function RootLayout() {
-  const { colors } = useTheme();
+  const { colors, scheme } = useTheme();
+  // ערכת הצבעים של הניווט: בלי זה רקע המסכים במעבר הוא לבן (ברירת המחדל), וזה מהבהב בין לשוניות
+  const base = scheme === 'dark' ? DarkTheme : DefaultTheme;
+  const navTheme = { ...base, colors: { ...base.colors, background: colors.bg, card: colors.surface, text: colors.text, border: colors.border, primary: colors.primary } };
   // הגופנים ארוזים עם האפליקציה, כך שהטעינה מהירה. אם היא נכשלת, ממשיכים עם גופן המערכת.
   const [fontsLoaded, fontError] = useFonts({
     IBMPlexSansHebrew_300Light, IBMPlexSansHebrew_400Regular, IBMPlexSansHebrew_500Medium,
@@ -55,10 +59,12 @@ export default function RootLayout() {
           }}>
           <SessionProvider>
             <StatusBar style="auto" />
-            <RtlRoot>
-              <RootGate />
-              <AlertHost />
-            </RtlRoot>
+            <ThemeProvider value={navTheme}>
+              <RtlRoot>
+                <RootGate />
+                <AlertHost />
+              </RtlRoot>
+            </ThemeProvider>
           </SessionProvider>
         </PersistQueryClientProvider>
       </SafeAreaProvider>
