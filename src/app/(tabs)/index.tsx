@@ -18,6 +18,7 @@ import { useIssues } from '@/features/issues/hooks';
 import { buildActivity, relativeDayLabel, relativeTime, upcomingEvents, urgentOpenIssues, type ActivityKind } from '@/features/dashboard/summary';
 import { useRecheckPresence } from '@/features/geofence/hooks';
 import { WhoIsHomeCard } from '@/features/presence/WhoIsHomeCard';
+import { CarKey } from '@/features/car/CarKey';
 import { spacing, useTheme } from '@/theme';
 
 type Icon = React.ComponentProps<typeof Ionicons>['name'];
@@ -32,7 +33,7 @@ function Stat({ icon, value, label, tint, onPress }: { icon: Icon; value: number
         <View style={{ width: 38, height: 38, borderRadius: 12, backgroundColor: colors.surfaceAlt, alignItems: 'center', justifyContent: 'center' }}>
           <Ionicons name={icon} size={20} color={tint} />
         </View>
-        <Text style={{ fontSize: 28, fontWeight: '700' }}>{value}</Text>
+        <Text style={{ fontSize: 40, lineHeight: 44, fontWeight: '300' }}>{value}</Text>
         <Text variant="small" muted>{label}</Text>
       </Card>
     </Pressable>
@@ -102,12 +103,16 @@ export default function DashboardScreen() {
         </View>
 
         <Pressable onPress={() => router.push('/car')}>
-          <Card style={{ backgroundColor: current ? colors.warningSoft : colors.successSoft, gap: spacing.sm }}>
+          <Card style={{ gap: spacing.sm }}>
+            <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' }}>
+              <Text variant="heading">הרכב</Text>
+              <Text variant="small" style={{ color: colors.primary, fontWeight: '600' }}>לציר הזמן</Text>
+            </View>
             <View style={{ flexDirection: 'row', alignItems: 'center', gap: spacing.md }}>
-              <Ionicons name="car-sport" size={30} color={current ? colors.warning : colors.success} />
+              <CarKey busy={!!current} holder={current ? nameOf(current.user_id) : null} />
               <View style={{ flex: 1 }}>
-                <Text variant="heading">{current ? 'הרכב תפוס עכשיו' : 'הרכב זמין'}</Text>
-                {current ? <Text variant="small" muted>{nameOf(current.user_id)} עד {fmt(current.ends_at)}</Text> : null}
+                <Text style={{ fontSize: 40, lineHeight: 46, fontWeight: '300', color: current ? colors.primary : colors.text }}>{current ? 'תפוס' : 'זמין'}</Text>
+                <Text variant="small" muted>{current ? `${nameOf(current.user_id)} עד ${fmt(current.ends_at)}` : 'אפשר לקחת עכשיו'}</Text>
               </View>
             </View>
             {today.length === 0 ? <Text variant="small" muted>אין שריונים להיום</Text> : today.map((r) => (

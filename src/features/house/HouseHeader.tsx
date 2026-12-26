@@ -6,18 +6,25 @@ import { Ionicons } from '@expo/vector-icons';
 import Animated, { FadeIn, FadeInDown } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Text } from '@/components/ui';
+import { Avatar } from '@/components/Avatar';
+import { useProfile, useSession } from '@/lib/session';
 import { StaleBadge } from '@/features/offline/StaleBadge';
 import { radius, spacing, useTheme } from '@/theme';
 import { useCurrentHouse, useHouses, useSwitchHouse } from './hooks';
 
-function IconButton({ name, onPress, label }: { name: React.ComponentProps<typeof Ionicons>['name']; onPress: () => void; label: string }) {
-  const { colors } = useTheme();
+/** העיגול שלי בפינה (מגנט בצבע האווטאר): פותח את הדיירים וההגדרות. */
+function MeButton({ onPress, label }: { onPress: () => void; label: string }) {
+  const { session } = useSession();
+  const profile = useProfile().data;
+  const name = profile?.full_name || session?.user.email || '';
   return (
     <Pressable
+      accessibilityRole="button"
       accessibilityLabel={label}
       onPress={() => { Haptics.selectionAsync().catch(() => {}); onPress(); }}
-      style={({ pressed }) => ({ width: 40, height: 40, borderRadius: radius.pill, backgroundColor: colors.surfaceAlt, alignItems: 'center', justifyContent: 'center', opacity: pressed ? 0.7 : 1 })}>
-      <Ionicons name={name} size={20} color={colors.text} />
+      hitSlop={6}
+      style={({ pressed }) => ({ opacity: pressed ? 0.7 : 1, transform: [{ scale: pressed ? 0.94 : 1 }] })}>
+      <Avatar name={name} id={session?.user.id ?? 'me'} size={40} magnet />
     </Pressable>
   );
 }
@@ -54,7 +61,7 @@ export function HouseHeader({ title }: { title?: string }) {
         {title ? <Text variant="title">{title}</Text> : null}
       </Pressable>
       <StaleBadge />
-      <IconButton name="people" label="דיירים והגדרות" onPress={() => router.push('/settings')} />
+      <MeButton label="דיירים והגדרות" onPress={() => router.push('/settings')} />
 
       <Modal visible={open} transparent animationType="none" onRequestClose={() => setOpen(false)} statusBarTranslucent>
         <Animated.View entering={FadeIn.duration(180)} style={{ flex: 1, backgroundColor: 'rgba(0,0,0,0.45)', justifyContent: 'flex-end' }}>
