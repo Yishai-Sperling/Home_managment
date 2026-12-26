@@ -162,7 +162,7 @@ function AnnouncementForm({ onClose, editing }: { onClose: () => void; editing?:
           </View>
           <View style={{ gap: spacing.sm }}>
             <Text variant="label" muted>תאריך אירוע (אופציונלי)</Text>
-            <View style={{ flexDirection: 'row', gap: spacing.sm, alignItems: 'center' }}>
+            <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: spacing.sm, alignItems: 'center' }}>
               <Chip label="+" onPress={() => step(1)} />
               <Input value={dateText} onChangeText={setDateText} placeholder="YYYY-MM-DD" keyboardType="numbers-and-punctuation" style={{ minWidth: 150, textAlign: 'center' }} />
               <Chip label="−" onPress={() => step(-1)} />

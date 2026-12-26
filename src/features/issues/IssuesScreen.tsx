@@ -64,11 +64,13 @@ export default function IssuesScreen() {
         <Text variant="title">תקלות</Text>
         <Button title="+ דיווח" onPress={() => setReporting(true)} style={{ paddingVertical: 10 }} />
       </View>
-      <View style={{ flexDirection: 'row', gap: spacing.sm, marginBottom: spacing.md }}>
+      <ScrollView horizontal showsHorizontalScrollIndicator={false}
+        style={{ flexGrow: 0, flexShrink: 0, marginHorizontal: -spacing.lg, marginBottom: spacing.md }}
+        contentContainerStyle={{ gap: spacing.sm, paddingHorizontal: spacing.lg }}>
         {filters.map((f) => (
           <Chip key={f} label={filterLabel(f)} selected={filter === f} onPress={() => { Haptics.selectionAsync().catch(() => {}); setFilter(f); }} />
         ))}
-      </View>
+      </ScrollView>
       <FlatList
         data={data ?? []}
         keyExtractor={(i) => i.id}
