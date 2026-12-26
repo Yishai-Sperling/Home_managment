@@ -17,49 +17,53 @@ const SEGMENTS: { key: 'home' | 'away' | 'soon'; label: string }[] = [
   { key: 'soon', label: 'חוזר עוד…' },
 ];
 
-/** לוח המגנטים: שלושה טורים, בבית / בדרך / בחוץ. כל דייר נשאר בשורה שלו ורק זז בין הטורים. */
+/** לוח המגנטים: שלושה טורים, בבית / בדרך / בחוץ. בכל טור הדיירים מסודרים זה מתחת לזה, ממורכזים. */
 const COLUMNS: { key: 'home' | 'soon' | 'away'; label: string }[] = [
   { key: 'home', label: 'בבית' },
   { key: 'soon', label: 'בדרך' },
   { key: 'away', label: 'בחוץ' },
 ];
 const HEADER_H = 34;
-const ROW_H = 44;
+const SLOT_H = 72;
 const colOf = (s: PresenceStatus | null) => (s === 'home' ? 0 : s === 'soon' ? 1 : 2);
 
-/** מגנט אחד: מחליק לטור החדש בקפיץ, וקופץ קצת כשהוא "נצמד". */
-function Magnet({ id, name, status, sub, row, colWidth }: {
-  id: string; name: string; status: PresenceStatus | null; sub: string | null; row: number; colWidth: number;
+/** מגנט אחד: מחליק אל המקום הפנוי בטור החדש בקפיץ, וקופץ קצת כשהוא "נצמד". */
+function Magnet({ id, name, status, sub, slot, colWidth }: {
+  id: string; name: string; status: PresenceStatus | null; sub: string | null; slot: number; colWidth: number;
 }) {
   const { colors } = useTheme();
   const col = colOf(status);
   // בכיוון ימין-לשמאל הטור הראשון (בבית) מימין. תזוזה שלילית זזה שמאלה, אל הטורים הבאים.
   const x = useSharedValue(-col * colWidth);
+  const y = useSharedValue(slot * SLOT_H);
   const scale = useSharedValue(1);
   const prevCol = useRef(col);
   const prevW = useRef(colWidth);
   useEffect(() => {
+    const spring = { damping: 13, stiffness: 140, mass: 0.9 };
     if (prevW.current !== colWidth) {
       // הלוח שינה רוחב (סיבוב מסך, חלון דפדפן): קופצים למקום בלי אנימציה
       prevW.current = colWidth;
       x.value = -col * colWidth;
-    } else if (prevCol.current !== col) {
-      x.value = withSpring(-col * colWidth, { damping: 13, stiffness: 140, mass: 0.9 });
-      scale.value = withSequence(withTiming(1, { duration: 380 }), withSpring(1.22, { damping: 6, stiffness: 400 }), withSpring(1, { damping: 8 }));
+      y.value = slot * SLOT_H;
+    } else {
+      x.value = withSpring(-col * colWidth, spring);
+      y.value = withSpring(slot * SLOT_H, spring);
+      if (prevCol.current !== col) {
+        scale.value = withSequence(withTiming(1, { duration: 380 }), withSpring(1.22, { damping: 6, stiffness: 400 }), withSpring(1, { damping: 8 }));
+      }
     }
     prevCol.current = col;
-  }, [col, colWidth, x, scale]);
-  const move = useAnimatedStyle(() => ({ transform: [{ translateX: x.value }] }));
+  }, [col, slot, colWidth, x, y, scale]);
+  const move = useAnimatedStyle(() => ({ transform: [{ translateX: x.value }, { translateY: y.value }] }));
   const pop = useAnimatedStyle(() => ({ transform: [{ scale: scale.value }] }));
   return (
     <Animated.View
       accessible accessibilityLabel={`${name}: ${sub ?? COLUMNS[col].label}`}
-      style={[{ position: 'absolute', top: HEADER_H + 8 + row * ROW_H, start: 0, width: colWidth, height: ROW_H - 6, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 6, opacity: status ? 1 : 0.55 }, move]}>
-      <Animated.View style={pop}><Avatar name={name} id={id} size={32} magnet /></Animated.View>
-      <View style={{ flexShrink: 1 }}>
-        <Text variant="small" numberOfLines={1} style={{ fontWeight: '600', color: col === 2 ? colors.textMuted : colors.text }}>{name.trim().split(/\s+/)[0]}</Text>
-        {sub ? <Text numberOfLines={1} style={{ fontSize: 10, fontWeight: '600', color: colors.primary }}>{sub}</Text> : null}
-      </View>
+      style={[{ position: 'absolute', top: HEADER_H + 8, start: 0, width: colWidth, height: SLOT_H - 4, alignItems: 'center', justifyContent: 'flex-start', paddingHorizontal: 4, opacity: status ? 1 : 0.55 }, move]}>
+      <Animated.View style={pop}><Avatar name={name} id={id} size={36} magnet /></Animated.View>
+      <Text variant="small" numberOfLines={1} style={{ marginTop: 3, fontWeight: '600', fontSize: 12, textAlign: 'center', color: col === 2 ? colors.textMuted : colors.text }}>{name.trim().split(/\s+/)[0]}</Text>
+      {sub ? <Text numberOfLines={1} style={{ fontSize: 10, fontWeight: '600', textAlign: 'center', color: colors.primary }}>{sub}</Text> : null}
     </Animated.View>
   );
 }
@@ -105,6 +109,14 @@ export function WhoIsHomeCard() {
   if (members.length === 0) return null;
   const showSoonActive = pickingEta || myStatus === 'soon';
   const colWidth = boardW / 3;
+  // כל דייר מקבל את המקום הפנוי הבא בטור שלו, לפי סדר הרשימה, כך שכל טור מסודר מלמעלה בלי חורים
+  const filled = [0, 0, 0];
+  const placed = members.map((m) => {
+    const s = effectivePresence(m, now);
+    const c = colOf(s);
+    return { m, s, slot: filled[c]++ };
+  });
+  const maxSlots = Math.max(1, ...filled);
 
   return (
     <Card style={{ gap: spacing.md }}>
@@ -117,7 +129,7 @@ export function WhoIsHomeCard() {
 
       <View
         onLayout={(e: LayoutChangeEvent) => setBoardW(e.nativeEvent.layout.width)}
-        style={{ height: HEADER_H + 8 + members.length * ROW_H + 4, backgroundColor: colors.surfaceAlt, borderRadius: radius.lg, overflow: 'hidden' }}>
+        style={{ height: HEADER_H + 8 + maxSlots * SLOT_H + 4, backgroundColor: colors.surfaceAlt, borderRadius: radius.lg, overflow: 'hidden' }}>
         <View style={{ flexDirection: 'row', height: HEADER_H, borderBottomWidth: 1, borderColor: colors.border }}>
           {COLUMNS.map((c, i) => (
             <View key={c.key} style={{ flex: 1, alignItems: 'center', justifyContent: 'center', borderStartWidth: i ? 1 : 0, borderStyle: 'dashed', borderColor: colors.borderStrong }}>
@@ -125,10 +137,9 @@ export function WhoIsHomeCard() {
             </View>
           ))}
         </View>
-        {boardW > 0 ? members.map((m, i) => {
-          const s = effectivePresence(m, now);
+        {boardW > 0 ? placed.map(({ m, s, slot }) => {
           return (
-            <Magnet key={m.user_id} id={m.user_id} name={m.profile?.full_name ?? 'דייר'} status={s} row={i} colWidth={colWidth}
+            <Magnet key={m.user_id} id={m.user_id} name={m.profile?.full_name ?? 'דייר'} status={s} slot={slot} colWidth={colWidth}
               sub={s === 'soon' || s === null ? presenceText(m, now) : null} />
           );
         }) : null}
