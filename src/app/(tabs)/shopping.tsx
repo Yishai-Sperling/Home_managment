@@ -1,8 +1,8 @@
 import { HouseHeader } from '@/features/house';
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { FlatList, Pressable, ScrollView, View } from 'react-native';
 import { Alert } from '@/lib/alert';
-import Animated from 'react-native-reanimated';
+import Animated, { useAnimatedStyle, useSharedValue, withSequence, withSpring, withTiming } from 'react-native-reanimated';
 import { useListMotion, type ListMotion } from '@/theme/motion';
 import { uuid } from '@/lib/uuid';
 import * as Haptics from 'expo-haptics';
@@ -38,10 +38,11 @@ function FavoriteChip({ fav, inList, onPress, onLongPress }: {
       accessibilityRole="button"
       accessibilityLabel={inList ? `${fav.name}, כבר ברשימה` : `הוסף ${fav.name}`}
       style={{
-        flexDirection: 'row', alignItems: 'center', gap: spacing.xs, backgroundColor: colors.surfaceAlt,
-        borderRadius: radius.pill, paddingHorizontal: spacing.md, paddingVertical: 8, opacity: inList ? 0.5 : 1,
+        flexDirection: 'row', alignItems: 'center', gap: spacing.xs, minHeight: 36,
+        borderRadius: radius.pill, paddingHorizontal: spacing.md, paddingVertical: 6, opacity: inList ? 0.5 : 1,
+        borderWidth: 1, borderStyle: inList ? 'solid' : 'dashed', borderColor: colors.borderStrong,
       }}>
-      {inList ? <Ionicons name="checkmark-circle" size={16} color={colors.success} /> : null}
+      <Ionicons name={inList ? 'checkmark' : 'add'} size={16} color={inList ? colors.textMuted : colors.text} />
       <Text variant="small" style={{ fontWeight: '600' }}>{fav.name}</Text>
       {fav.quantity ? <Text variant="small" muted>{fav.quantity}</Text> : null}
     </Pressable>
@@ -64,6 +65,17 @@ function ItemRow({ item, motion, adderName, isFavorite, onToggle, onEdit, onDele
 }) {
   const { colors } = useTheme();
   const bought = item.status === 'bought';
+  // קו כתום שנמשך על השם כשמסמנים "נקנה", והעיגול קופץ. בטעינה הראשונה בלי אנימציה.
+  const strike = useSharedValue(bought ? 1 : 0);
+  const pop = useSharedValue(1);
+  const firstRender = useRef(true);
+  useEffect(() => {
+    if (firstRender.current) { firstRender.current = false; return; }
+    strike.value = withTiming(bought ? 1 : 0, { duration: bought ? 420 : 200 });
+    if (bought) pop.value = withSequence(withSpring(1.3, { damping: 5, stiffness: 400 }), withSpring(1, { damping: 9 }));
+  }, [bought, strike, pop]);
+  const strikeStyle = useAnimatedStyle(() => ({ transform: [{ scaleX: strike.value }] }));
+  const popStyle = useAnimatedStyle(() => ({ transform: [{ scale: pop.value }] }));
   const confirmDelete = () => {
     Haptics.notificationAsync(Haptics.NotificationFeedbackType.Warning).catch(() => {});
     Alert.alert('מחיקת פריט', `למחוק את "${item.name}"?`, [
@@ -76,22 +88,21 @@ function ItemRow({ item, motion, adderName, isFavorite, onToggle, onEdit, onDele
       <View style={{
         flexDirection: 'row', alignItems: 'center', gap: spacing.md, backgroundColor: colors.surface,
         borderRadius: radius.lg, padding: spacing.md, borderWidth: 1, borderColor: colors.border,
-        opacity: bought ? 0.65 : 1,
+        opacity: bought ? 0.75 : 1,
       }}>
-        <Pressable
-          onPress={onToggle}
-          hitSlop={8}
-          accessibilityRole="checkbox"
-          accessibilityLabel={item.name}
-          accessibilityState={{ checked: bought }}
-          style={{
+        <Pressable onPress={onToggle} hitSlop={8} accessibilityRole="checkbox" accessibilityLabel={item.name} accessibilityState={{ checked: bought }}>
+          <Animated.View style={[{
             width: 28, height: 28, borderRadius: 14, borderWidth: 2, alignItems: 'center', justifyContent: 'center',
-            borderColor: bought ? colors.success : colors.border, backgroundColor: bought ? colors.success : 'transparent',
-          }}>
-          {bought ? <Ionicons name="checkmark" size={18} color="#fff" /> : null}
+            borderColor: bought ? colors.ink : colors.borderStrong, backgroundColor: bought ? colors.ink : 'transparent',
+          }, popStyle]}>
+            {bought ? <Ionicons name="checkmark" size={18} color={colors.inkText} /> : null}
+          </Animated.View>
         </Pressable>
         <Pressable onPress={onEdit} onLongPress={confirmDelete} accessibilityRole="button" accessibilityLabel={`עריכת ${item.name}`} style={{ flex: 1, gap: 2 }}>
-          <Text variant="body" style={{ fontWeight: '600', textDecorationLine: bought ? 'line-through' : 'none' }}>{item.name}</Text>
+          <View style={{ alignSelf: 'flex-start', maxWidth: '100%' }}>
+            <Text variant="body" style={{ fontWeight: '600', color: bought ? colors.textMuted : colors.text }}>{item.name}</Text>
+            <Animated.View pointerEvents="none" style={[{ position: 'absolute', start: -2, end: -2, top: '52%', height: 2, borderRadius: 1, backgroundColor: colors.primary, transformOrigin: 'right' } as object, strikeStyle]} />
+          </View>
           <View style={{ flexDirection: 'row', alignItems: 'center', gap: spacing.xs }}>
             <Ionicons name={categoryIcon[item.category]} size={14} color={colors.textMuted} />
             <Text variant="small" muted>
@@ -226,7 +237,7 @@ export default function ShoppingScreen() {
                 ))}
               </ScrollView>
               <Button title="הוסף לרשימה" onPress={submit} disabled={!name.trim() || !houseId} />
-              {add.isError ? <Text variant="small" style={{ color: '#DC2626' }}>ההוספה נכשלה, נסו שוב</Text> : null}
+              {add.isError ? <Text variant="small" style={{ color: colors.danger }}>ההוספה נכשלה, נסו שוב</Text> : null}
             </Card>
             <View style={{ gap: spacing.xs }}>
               <View style={{ flexDirection: 'row', alignItems: 'center', gap: spacing.sm }}>
