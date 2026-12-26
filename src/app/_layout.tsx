@@ -1,4 +1,4 @@
-import React, { useEffect } from 'react';
+import React, { useEffect, useState } from 'react';
 import { AppState } from 'react-native';
 import { RtlRoot } from '@/components/RtlRoot';
 import { RootGate } from '@/features/house/RootGate';
@@ -13,17 +13,34 @@ import { persister, queryClient } from '@/lib/queryClient';
 import { ensureRTL } from '@/lib/rtl';
 import { SessionProvider } from '@/lib/session';
 import { useTheme } from '@/theme';
+import {
+  useFonts, IBMPlexSansHebrew_300Light, IBMPlexSansHebrew_400Regular, IBMPlexSansHebrew_500Medium,
+  IBMPlexSansHebrew_600SemiBold, IBMPlexSansHebrew_700Bold,
+} from '@expo-google-fonts/ibm-plex-sans-hebrew';
 
 ensureRTL();
 
 export default function RootLayout() {
   const { colors } = useTheme();
+  // הגופנים ארוזים עם האפליקציה, כך שהטעינה מהירה. אם היא נכשלת, ממשיכים עם גופן המערכת.
+  const [fontsLoaded, fontError] = useFonts({
+    IBMPlexSansHebrew_300Light, IBMPlexSansHebrew_400Regular, IBMPlexSansHebrew_500Medium,
+    IBMPlexSansHebrew_600SemiBold, IBMPlexSansHebrew_700Bold,
+  });
+
+  const [fontWaitOver, setFontWaitOver] = useState(false);
+  useEffect(() => {
+    const t = setTimeout(() => setFontWaitOver(true), 3000);
+    return () => clearTimeout(t);
+  }, []);
 
   // חזרה לאפליקציה מרעננת את הנתונים (וכך גם מנקה את "מציג מידע שמור" כשחזר החיבור)
   useEffect(() => {
     const sub = AppState.addEventListener('change', (s) => focusManager.setFocused(s === 'active'));
     return () => sub.remove();
   }, []);
+
+  if (!fontsLoaded && !fontError && !fontWaitOver) return <GestureHandlerRootView style={{ flex: 1, backgroundColor: colors.bg }} />;
 
   return (
     <GestureHandlerRootView style={{ flex: 1, backgroundColor: colors.bg }}>
