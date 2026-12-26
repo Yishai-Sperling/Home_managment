@@ -8,6 +8,7 @@ import { HouseHeader } from '@/features/house';
 import { ActionSheet, type SheetAction } from '@/features/car/ActionSheet';
 import { BookingSheet, type SheetMode, type SheetSubmit } from '@/features/car/BookingSheet';
 import { DayTimeline } from '@/features/car/DayTimeline';
+import { CarKey } from '@/features/car/CarKey';
 import {
   ruleEndsOnDate, useCancelReservation, useCreateReservation, useCreateRule, useDeleteRule, useHouseDirectory,
   useRecurringRules, useReservations, useReservationsForDay, useSkipOccurrence, useUpdateReservation, useUpdateRule,
@@ -194,10 +195,10 @@ export default function CarScreen() {
     <Screen style={pad}>
       <HouseHeader title="רכב" />
 
-      <Card style={{ backgroundColor: busy ? colors.warningSoft : colors.successSoft, flexDirection: 'row', alignItems: 'center', gap: spacing.md, paddingVertical: spacing.md }}>
-        <Ionicons name="car-sport" size={28} color={busy ? colors.warning : colors.success} />
+      <Card style={{ flexDirection: 'row', alignItems: 'center', gap: spacing.md, paddingVertical: spacing.md }}>
+        <CarKey busy={busy} holder={current ? nameOf(current.user_id) : null} size={56} />
         <View style={{ flex: 1 }}>
-          <Text variant="heading">{busy ? 'הרכב תפוס' : 'הרכב זמין'}</Text>
+          <Text style={{ fontSize: 36, lineHeight: 42, fontWeight: '300', color: busy ? colors.primary : colors.text }}>{busy ? 'תפוס' : 'זמין'}</Text>
           <Text variant="small" muted>{current ? `${nameOf(current.user_id)} עד ${hh(current.ends_at)}` : 'אפשר לקחת עכשיו'}</Text>
         </View>
         {mine ? <Button title="שחרר" variant="secondary" onPress={() => doCancel(mine.id)} style={{ paddingVertical: 8, paddingHorizontal: spacing.lg }} /> : null}
@@ -209,8 +210,8 @@ export default function CarScreen() {
         <NavButton icon="chevron-back" label="יום הבא" onPress={() => setDay((d) => addDays(d, 1))} />
         <Pressable
           onPress={() => { Haptics.selectionAsync().catch(() => {}); setDay(startOfDay(now)); setScrollSignal((n) => n + 1); }}
-          style={{ paddingHorizontal: spacing.md, height: 40, borderRadius: radius.pill, backgroundColor: isToday ? colors.primarySoft : colors.surfaceAlt, alignItems: 'center', justifyContent: 'center' }}>
-          <Text variant="label" style={{ color: colors.primary }}>עכשיו</Text>
+          style={{ paddingHorizontal: spacing.md, height: 40, borderRadius: radius.pill, backgroundColor: isToday ? colors.ink : colors.surfaceAlt, alignItems: 'center', justifyContent: 'center' }}>
+          <Text variant="label" style={{ color: isToday ? colors.inkText : colors.text }}>עכשיו</Text>
         </Pressable>
         <Pressable
           accessibilityLabel="שריונים חוזרים"

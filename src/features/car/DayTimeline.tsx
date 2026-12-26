@@ -1,7 +1,9 @@
-import React, { useEffect, useRef } from 'react';
+import React, { useEffect, useRef, useSyncExternalStore } from 'react';
 import { Pressable, ScrollView, View, type ScrollViewInstance } from 'react-native';
+import Animated from 'react-native-reanimated';
+import { avatarColor, avatarColorsVersion, readableTextColor, subscribeAvatarColors } from '@/lib/avatarUtils';
+import { useListMotion } from '@/theme/motion';
 import { Ionicons } from '@expo/vector-icons';
-import { Avatar } from '@/components/Avatar';
 import { Text } from '@/components/ui';
 import { radius, spacing, useTheme } from '@/theme';
 import type { CarReservation } from '@/types/database';
@@ -20,15 +22,17 @@ interface Props {
   draft: Draft | null;
   uid: string | undefined;
   nameOf: (userId: string) => string;
-  /** עולה בכל לחיצה על "עכשיו" כדי לגלול אל הקו הכחול */
+  /** עולה בכל לחיצה על "עכשיו" כדי לגלול אל הקו של עכשיו */
   scrollSignal: number;
   onSlotPress: (at: Date) => void;
   onBlockPress: (r: CarReservation) => void;
 }
 
-/** לוח יום: ציר שעות אנכי, בלוק לכל שריון, וקו כחול של "עכשיו" שמתעדכן עם `now`. */
+/** לוח יום: ציר שעות אנכי, בלוק בצבע של כל דייר לכל שריון, וקו כתום של "עכשיו" שמתעדכן עם `now`. */
 export function DayTimeline({ day, now, reservations, draft, uid, nameOf, scrollSignal, onSlotPress, onBlockPress }: Props) {
   const { colors } = useTheme();
+  const motion = useListMotion(true);
+  useSyncExternalStore(subscribeAvatarColors, avatarColorsVersion); // צבעי הדיירים מתעדכנים כשרשימת הדיירים נטענת
   const scroll = useRef<ScrollViewInstance>(null);
   const nowTop = nowOffset(now, day, HOUR_HEIGHT);
   const isToday = isSameDay(now, day);
@@ -52,6 +56,7 @@ export function DayTimeline({ day, now, reservations, draft, uid, nameOf, scroll
           <View key={h} pointerEvents="none" style={{ position: 'absolute', top: h * HOUR_HEIGHT, start: 0, end: 0, height: HOUR_HEIGHT }}>
             <Text variant="small" muted style={{ position: 'absolute', start: 0, top: -8, width: LABEL_W - 8 }}>{String(h).padStart(2, '0')}:00</Text>
             <View style={{ position: 'absolute', start: LABEL_W, end: 0, top: 0, height: 1, backgroundColor: colors.border }} />
+            <View style={{ position: 'absolute', start: LABEL_W, end: 0, top: HOUR_HEIGHT / 2, height: 0, borderTopWidth: 1, borderStyle: 'dashed', borderColor: colors.border }} />
           </View>
         ))}
 
@@ -71,26 +76,31 @@ export function DayTimeline({ day, now, reservations, draft, uid, nameOf, scroll
           const rect = blockRect(r, day, HOUR_HEIGHT);
           if (!rect) return null;
           const mine = r.user_id === uid;
+          const bg = avatarColor(r.user_id);
+          const fg = readableTextColor(bg);
           return (
-            <Pressable
-              key={r.id}
-              onPress={() => onBlockPress(r)}
-              style={{
-                position: 'absolute', top: rect.top + 1, height: Math.max(rect.height - 2, 22), start: LABEL_W + 6, end: 6,
-                backgroundColor: mine ? colors.primary : colors.warningSoft, borderRadius: radius.md,
-                borderWidth: mine ? 0 : 1, borderColor: colors.warning, paddingHorizontal: spacing.md, paddingVertical: 4, overflow: 'hidden',
-              }}>
-              <View style={{ flexDirection: 'row', alignItems: 'center', gap: spacing.xs }}>
-                <Avatar id={r.user_id} name={nameOf(r.user_id)} size={16} />
-                <Text variant="label" numberOfLines={1} style={{ flex: 1, color: mine ? colors.primaryText : colors.text }}>
-                  {nameOf(r.user_id)}{r.purpose ? ` · ${r.purpose}` : ''}
-                </Text>
-                {r.recurring_rule_id ? <Ionicons name="repeat" size={14} color={mine ? colors.primaryText : colors.textMuted} /> : null}
-              </View>
-              {rect.height >= 44 ? (
-                <Text variant="small" style={{ color: mine ? colors.primaryText : colors.textMuted }}>{hh(r.starts_at)}–{hh(r.ends_at)}</Text>
-              ) : null}
-            </Pressable>
+            <Animated.View key={r.id} entering={motion.entering} exiting={motion.exiting}
+              style={{ position: 'absolute', top: rect.top + 1, height: Math.max(rect.height - 2, 22), start: LABEL_W + 6, end: 6 }}>
+              <Pressable
+                onPress={() => onBlockPress(r)}
+                accessibilityRole="button"
+                accessibilityLabel={`${mine ? 'השריון שלך' : nameOf(r.user_id)}, ${hh(r.starts_at)} עד ${hh(r.ends_at)}`}
+                style={{
+                  flex: 1, backgroundColor: bg, borderRadius: radius.sm, paddingHorizontal: spacing.md, paddingVertical: 4, overflow: 'hidden',
+                  borderWidth: mine ? 2 : 0, borderColor: colors.ink,
+                  shadowColor: '#000', shadowOpacity: 0.18, shadowRadius: 6, shadowOffset: { width: 0, height: 3 }, elevation: 2,
+                }}>
+                <View style={{ flexDirection: 'row', alignItems: 'center', gap: spacing.xs }}>
+                  <Text variant="label" numberOfLines={1} style={{ flex: 1, color: fg }}>
+                    {mine ? 'השריון שלך' : nameOf(r.user_id)}{r.purpose ? ` · ${r.purpose}` : ''}
+                  </Text>
+                  {r.recurring_rule_id ? <Ionicons name="repeat" size={14} color={fg} /> : null}
+                </View>
+                {rect.height >= 44 ? (
+                  <Text variant="small" style={{ color: fg, opacity: 0.9 }}>{hh(r.starts_at)}–{hh(r.ends_at)}</Text>
+                ) : null}
+              </Pressable>
+            </Animated.View>
           );
         })}
 
@@ -110,8 +120,9 @@ export function DayTimeline({ day, now, reservations, draft, uid, nameOf, scroll
         ) : null}
 
         {nowTop != null ? (
-          <View pointerEvents="none" style={{ position: 'absolute', top: nowTop - 1, start: LABEL_W - 6, end: 0, height: 2, backgroundColor: '#2563EB', justifyContent: 'center' }}>
-            <View style={{ position: 'absolute', start: 0, width: 10, height: 10, borderRadius: 5, backgroundColor: '#2563EB', top: -4 }} />
+          <View pointerEvents="none" style={{ position: 'absolute', top: nowTop - 1, start: LABEL_W - 6, end: 0, height: 2, backgroundColor: colors.primary, justifyContent: 'center' }}>
+            <View style={{ position: 'absolute', start: 0, width: 10, height: 10, borderRadius: 5, backgroundColor: colors.primary, top: -4 }} />
+            <Text style={{ position: 'absolute', end: 6, top: -17, fontSize: 10, fontWeight: '700', color: colors.primary }}>עכשיו</Text>
           </View>
         ) : null}
       </View>
