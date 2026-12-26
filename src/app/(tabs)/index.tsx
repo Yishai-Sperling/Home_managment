@@ -5,6 +5,7 @@ import { Ionicons } from '@expo/vector-icons';
 import { useQueryClient } from '@tanstack/react-query';
 import { Card, Screen, Text, useScreenPadding } from '@/components/ui';
 import { InstallHint } from '@/components/InstallHint';
+import { WebPushCard } from '@/features/notifications/WebPushCard';
 import { Avatar } from '@/components/Avatar';
 import { HouseHeader, useCurrentHouse } from '@/features/house';
 import { useProfile, useSession } from '@/lib/session';
@@ -92,6 +93,7 @@ export default function DashboardScreen() {
         <Text variant="title">{firstName ? `שלום, ${firstName}` : 'שלום'}</Text>
 
         <InstallHint />
+        <WebPushCard place="home" />
         <WhoIsHomeCard />
 
         <View style={{ flexDirection: 'row', gap: spacing.md }}>

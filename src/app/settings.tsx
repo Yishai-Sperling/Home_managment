@@ -10,6 +10,7 @@ import Animated, { FadeIn, FadeInDown, FadeOut, LinearTransition, useAnimatedSty
 import { Button, Card, Input, Screen, Text, switchColors, useScreenPadding } from '@/components/ui';
 import { roleLabels } from '@/lib/labels';
 import { unregisterPush } from '@/features/notifications/registerPush';
+import { WebPushCard } from '@/features/notifications/WebPushCard';
 import { NOTIFY_PREF_LABELS, useNotifyPrefs } from '@/features/notifications/prefs';
 import { Avatar } from '@/components/Avatar';
 import { ToothbrushIcon, ToothbrushPicker, brushColorName, isBrushColor, takenByOthers, useSetToothbrushColor } from '@/features/house/toothbrush';
@@ -311,6 +312,7 @@ export default function SettingsScreen() {
         ) : null}
 
         <Section title="התראות" delay={200}>
+          <WebPushCard place="settings" />
           <Card style={{ padding: 0 }}>
             {NOTIFY_PREF_LABELS.map(({ key, label }, i) => (
               <View key={key} style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', padding: spacing.md, borderTopWidth: i ? 1 : 0, borderColor: colors.border }}>
@@ -324,7 +326,7 @@ export default function SettingsScreen() {
               </View>
             ))}
           </Card>
-          {Platform.OS === 'web' ? <Text variant="small" muted>באתר עדיין אין התראות. ההעדפות כאן חלות על האפליקציה לאנדרואיד.</Text> : null}
+          {Platform.OS === 'web' ? <Text variant="small" muted>הבחירות כאן חלות על כל המכשירים שלך. תזכורות לפני שריון או אירוע נשלחות רק באפליקציה לאנדרואיד.</Text> : null}
           <Text variant="small" muted>{'תזכורות: לפני שריון הרכב שלך ולפני אירועים. "מי הגיע ומי יצא" כבוי כברירת מחדל. "שתף את הכניסות והיציאות שלי" קובע אם אחרים יקבלו התראה כשאתה מגיע או יוצא.'}</Text>
           {prefsError ?<Text variant="small" style={{ color: colors.danger }}>שמירת ההעדפות נכשלה, נסו שוב</Text> : null}
         </Section>

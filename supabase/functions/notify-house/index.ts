@@ -1,12 +1,14 @@
 // notify-house — Supabase Edge Function (Deno)
 // מקבלת Database Webhook (INSERT; ובנוסף UPDATE על issues — handleIssueUpdate, ועל house_members — handlePresenceUpdate) ושולחת לכל חברי הבית מלבד מי שביצע את הפעולה:
 //  - התראת Push דרך Expo Push (תמיד, לפי הטבלה push_tokens)
+//  - התראת דפדפן (Web Push) למי שהפעיל התראות באתר, לפי web_push_subscriptions
 //  - מייל HTML בעברית (RTL) דרך Resend (רק אם הוגדרו RESEND_API_KEY ו-MAIL_FROM)
 //
 // Secrets: WEBHOOK_SECRET (חובה), RESEND_API_KEY ו-MAIL_FROM (אופציונליים)
 // (SUPABASE_URL ו-SUPABASE_SERVICE_ROLE_KEY מוזרקים אוטומטית)
 
 import { createClient } from "npm:@supabase/supabase-js@2";
+import { generateVapidKeys, sendWebPush, type VapidKeys, type WebPushSubscription } from "./webpush.ts";
 
 type Table = "shopping_items" | "car_reservations" | "car_recurring_rules" | "announcements" | "issues";
 
@@ -218,6 +220,71 @@ async function sendPush(
   return { sent, removed: dead.length };
 }
 
+// כתובת ליצירת קשר שנדרשת בתקן VAPID (שירות ההתראות של Apple דוחה כתובת לא תקינה)
+const VAPID_SUBJECT = "https://homemanagment-rose.vercel.app";
+
+/** מפתחות השרת להתראות דפדפן. נוצרים פעם אחת ונשמרים בטבלה שרק service_role קורא. */
+async function loadVapidKeys(supabase: Supa): Promise<VapidKeys> {
+  const read = async (): Promise<VapidKeys | null> => {
+    const { data, error } = await supabase.from("web_push_keys").select("public_key, private_jwk").maybeSingle();
+    if (error) throw new Error(`web_push_keys: ${error.message}`);
+    return data ? { publicKey: data.public_key as string, privateJwk: data.private_jwk as JsonWebKey } : null;
+  };
+  const existing = await read();
+  if (existing) return existing;
+  const fresh = await generateVapidKeys();
+  // אם שתי בקשות יצרו במקביל, רק הראשונה נשמרת, ולכן קוראים שוב
+  await supabase.from("web_push_keys").insert({ public_key: fresh.publicKey, private_jwk: fresh.privateJwk });
+  const saved = await read();
+  if (!saved) throw new Error("web_push_keys: not saved");
+  return saved;
+}
+
+/** התראות דפדפן. כשל כאן לא משפיע על ההתראות של אנדרואיד. */
+async function sendWeb(
+  supabase: Supa,
+  userIds: string[],
+  title: string,
+  body: string,
+  screen: string,
+): Promise<{ sent: number; removed: number }> {
+  try {
+    const { data, error } = await supabase
+      .from("web_push_subscriptions").select("endpoint, p256dh, auth").in("user_id", userIds);
+    if (error) throw new Error(error.message);
+    const subs = (data ?? []) as WebPushSubscription[];
+    if (!subs.length) return { sent: 0, removed: 0 };
+    const vapid = await loadVapidKeys(supabase);
+    // הגודל המרבי של הודעה הוא כ-4KB, ולכן מקצרים טקסט ארוך
+    const payload = JSON.stringify({ title: title.slice(0, 200), body: body.slice(0, 1000), screen });
+    const results = await Promise.all(subs.map((s) => sendWebPush(s, payload, vapid, VAPID_SUBJECT)));
+    const gone = subs.filter((_, i) => results[i] === "gone").map((s) => s.endpoint);
+    for (const endpoint of gone) await supabase.from("web_push_subscriptions").delete().eq("endpoint", endpoint);
+    return { sent: results.filter((r) => r === "ok").length, removed: gone.length };
+  } catch (e) {
+    console.error(`web push: ${e}`);
+    return { sent: 0, removed: 0 };
+  }
+}
+
+/** שולח התראה לכל המכשירים של המשתמשים: אפליקציית אנדרואיד (Expo) ודפדפן (Web Push). */
+async function notifyUsers(
+  supabase: Supa,
+  userIds: string[],
+  title: string,
+  body: string,
+  screen: string,
+  opts: PushOptions = {},
+): Promise<{ push: number; pushRemoved: number; web: number; webRemoved: number }> {
+  const app = async () => {
+    const { data: tokenRows } = await supabase.from("push_tokens").select("token").in("user_id", userIds);
+    const tokens = (tokenRows ?? []).map((t) => t.token as string);
+    return tokens.length ? await sendPush(supabase, tokens, title, body, screen, opts) : { sent: 0, removed: 0 };
+  };
+  const [a, w] = await Promise.all([app(), sendWeb(supabase, userIds, title, body, screen)]);
+  return { push: a.sent, pushRemoved: a.removed, web: w.sent, webRemoved: w.removed };
+}
+
 function renderHtml(house: string, headline: string, rows: string): string {
   return `<!doctype html>
 <html lang="he" dir="rtl">
@@ -295,18 +362,16 @@ async function handleIssueUpdate(supabase: Supa, payload: WebhookPayload): Promi
   const { data: house } = await supabase.from("houses").select("name").eq("id", houseId).maybeSingle();
   const houseName = house?.name ?? "הבית";
 
-  let sent = 0;
-  let removed = 0;
+  const total = { push: 0, pushRemoved: 0, web: 0, webRemoved: 0 };
   for (const [userId, body] of messages) {
     if (!allowed.has(userId)) continue;
-    const { data: tokenRows } = await supabase.from("push_tokens").select("token").eq("user_id", userId);
-    const tokens = (tokenRows ?? []).map((t) => t.token as string);
-    if (!tokens.length) continue;
-    const r = await sendPush(supabase, tokens, houseName, body, "issues");
-    sent += r.sent;
-    removed += r.removed;
+    const r = await notifyUsers(supabase, [userId], houseName, body, "issues");
+    total.push += r.push;
+    total.pushRemoved += r.pushRemoved;
+    total.web += r.web;
+    total.webRemoved += r.webRemoved;
   }
-  return json({ push: sent, pushRemoved: removed, email: 0 });
+  return json({ ...total, email: 0 });
 }
 
 // הודעה "שקטה" (בלי כותרת/גוף): האפליקציה מקבלת אותה ברקע ומפעילה משימה (למשל ביטול תזכורת מתוזמנת).
@@ -382,14 +447,11 @@ async function handleAnnouncementUpdate(supabase: Supa, payload: WebhookPayload)
   let recipientIds = (members ?? []).map((m) => m.user_id as string).filter((id) => id !== actorId);
   recipientIds = await filterByPrefs(supabase, recipientIds, PREF_KEY.announcements);
   if (!recipientIds.length) return json({ push: 0 });
-  const { data: tokenRows } = await supabase.from("push_tokens").select("token").in("user_id", recipientIds);
-  const tokens = (tokenRows ?? []).map((t) => t.token as string);
-  if (!tokens.length) return json({ push: 0 });
-  const r = await sendPush(
-    supabase, tokens, house?.name ?? "הבית",
+  const r = await notifyUsers(
+    supabase, recipientIds, house?.name ?? "הבית",
     `האירוע "${String(rec.title ?? "")}" עודכן: ${fmtDate(rec.event_date)}`, "announcements",
   );
-  return json({ push: r.sent, pushRemoved: r.removed });
+  return json(r);
 }
 
 // INSERT על issue_comments: Push ליוצר התקלה, לאחראי ולמי שהגיב קודם (חוץ מהמגיב). מכבד notify_prefs.issues.
@@ -420,18 +482,15 @@ async function handleIssueComment(supabase: Supa, payload: WebhookPayload): Prom
     .from("house_members").select("user_id").eq("house_id", houseId).in("user_id", [...wanted]);
   const recipients = await filterByPrefs(supabase, (members ?? []).map((m) => m.user_id as string), PREF_KEY.issues);
   if (!recipients.length) return json({ push: 0 });
-  const { data: tokenRows } = await supabase.from("push_tokens").select("token").in("user_id", recipients);
-  const tokens = (tokenRows ?? []).map((t) => t.token as string);
-  if (!tokens.length) return json({ push: 0 });
 
   const name = author?.full_name?.trim() || "דייר";
   const text = String(rec.body ?? "").trim();
   const short = text.length > 90 ? `${text.slice(0, 90)}…` : text;
-  const r = await sendPush(
-    supabase, tokens, house?.name ?? "הבית",
+  const r = await notifyUsers(
+    supabase, recipients, house?.name ?? "הבית",
     `${name} הגיב/ה על "${String(issue.title ?? "")}": ${short}`, "issues",
   );
-  return json({ push: r.sent, pushRemoved: r.removed });
+  return json(r);
 }
 
 // opt-in: מקבלים רק מי שהפעיל במפורש (=== true); חסר = כבוי
@@ -498,18 +557,29 @@ async function handlePresencePush(supabase: Supa, payload: WebhookPayload): Prom
   recipientIds = await filterOptIn(supabase, recipientIds, "presence_events");
   if (recipientIds.length === 0) return json({ push: 0, email: 0 });
 
-  const { data: tokenRows } = await supabase.from("push_tokens").select("token").in("user_id", recipientIds);
-  const tokens = (tokenRows ?? []).map((t) => t.token as string);
-  if (!tokens.length) return json({ push: 0, email: 0 });
-
   const fullName = actorProfile?.full_name?.trim() || "";
   const name = fullName.split(/\s+/)[0] || "דייר";
   const body = next === "home" ? `${name} הגיע/ה הביתה` : `${name} יצא/ה מהבית`;
-  const r = await sendPush(supabase, tokens, house?.name ?? "הבית", body, "home");
-  return json({ push: r.sent, pushRemoved: r.removed, email: 0 });
+  const r = await notifyUsers(supabase, recipientIds, house?.name ?? "הבית", body, "home");
+  return json({ ...r, email: 0 });
 }
 
 Deno.serve(async (req) => {
+  // המפתח הציבורי להתראות דפדפן: האתר צריך אותו כדי להירשם (הוא לא סודי)
+  if (req.method === "GET") {
+    const cors = { "Access-Control-Allow-Origin": "*", "Content-Type": "application/json" };
+    try {
+      const { publicKey } = await loadVapidKeys(createClient(
+        Deno.env.get("SUPABASE_URL")!,
+        Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!,
+        { auth: { persistSession: false, autoRefreshToken: false } },
+      ));
+      return new Response(JSON.stringify({ publicKey }), { headers: cors });
+    } catch (e) {
+      console.error(`${e}`);
+      return new Response(JSON.stringify({ error: "unavailable" }), { status: 500, headers: cors });
+    }
+  }
   if (req.method !== "POST") return json({ error: "method_not_allowed" }, 405);
 
   const expected = Deno.env.get("WEBHOOK_SECRET");
@@ -600,17 +670,13 @@ Deno.serve(async (req) => {
   const actorName = actorProfile?.full_name?.trim() || "דייר";
 
   // --- Push (תמיד) ---
-  const { data: tokenRows } = await supabase.from("push_tokens").select("token").in("user_id", recipientIds);
-  const tokens = (tokenRows ?? []).map((t) => t.token as string);
   const push = buildPush(table, record, actorName);
   // תקלה דחופה: כותרת בולטת וערוץ "urgent" (צליל והתראה חזקים יותר)
   const urgent = table === "issues" && record.urgency === "urgent";
-  const pushResult = tokens.length
-    ? await sendPush(
-      supabase, tokens, urgent ? `🚨 תקלה דחופה · ${houseName}` : houseName, push.body, push.screen,
-      urgent ? { channelId: "urgent" } : {},
-    )
-    : { sent: 0, removed: 0 };
+  const pushResult = await notifyUsers(
+    supabase, recipientIds, urgent ? `🚨 תקלה דחופה · ${houseName}` : houseName, push.body, push.screen,
+    urgent ? { channelId: "urgent" } : {},
+  );
 
   // --- מייל (רק אם הוגדר Resend) ---
   let emailSent = 0;
@@ -643,5 +709,5 @@ Deno.serve(async (req) => {
     emailFailed = failed.length;
   }
 
-  return json({ push: pushResult.sent, pushRemoved: pushResult.removed, email: emailSent, emailFailed });
+  return json({ ...pushResult, email: emailSent, emailFailed });
 });
