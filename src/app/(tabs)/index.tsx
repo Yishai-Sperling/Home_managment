@@ -4,6 +4,7 @@ import { router } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
 import { useQueryClient } from '@tanstack/react-query';
 import { Card, Screen, Text, useScreenPadding } from '@/components/ui';
+import { InstallHint } from '@/components/InstallHint';
 import { Avatar } from '@/components/Avatar';
 import { HouseHeader, useCurrentHouse } from '@/features/house';
 import { useProfile, useSession } from '@/lib/session';
@@ -90,6 +91,7 @@ export default function DashboardScreen() {
         refreshControl={<RefreshControl refreshing={refreshing} onRefresh={refresh} />}>
         <Text variant="title">{firstName ? `שלום, ${firstName}` : 'שלום'}</Text>
 
+        <InstallHint />
         <WhoIsHomeCard />
 
         <View style={{ flexDirection: 'row', gap: spacing.md }}>

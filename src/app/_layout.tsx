@@ -1,6 +1,8 @@
 import React, { useEffect } from 'react';
 import { AppState } from 'react-native';
+import { RtlRoot } from '@/components/RtlRoot';
 import { RootGate } from '@/features/house/RootGate';
+import { AlertHost } from '@/lib/alert';
 import { StatusBar } from 'expo-status-bar';
 import { focusManager } from '@tanstack/react-query';
 import { PersistQueryClientProvider } from '@tanstack/react-query-persist-client';
@@ -36,7 +38,10 @@ export default function RootLayout() {
           }}>
           <SessionProvider>
             <StatusBar style="auto" />
-            <RootGate />
+            <RtlRoot>
+              <RootGate />
+              <AlertHost />
+            </RtlRoot>
           </SessionProvider>
         </PersistQueryClientProvider>
       </SafeAreaProvider>

@@ -1,3 +1,4 @@
+import { Platform } from 'react-native';
 import Constants, { ExecutionEnvironment } from 'expo-constants';
 import * as Device from 'expo-device';
 import * as Location from 'expo-location';
@@ -7,12 +8,12 @@ import { logGeo } from './log';
 import { GEOFENCE_TASK, applyAutoPresence, readConfig, writeConfig } from './task';
 
 
-/** גיאופנסינג ברקע לא נתמך ב-Expo Go ובסימולטור. */
+/** גיאופנסינג ברקע לא נתמך ב-Expo Go, בסימולטור ובאתר. */
 export type { HomeLocation, HomeReading } from './measure';
 export { measureAgainstHome } from './measure';
 
 export function geofenceSupported(): boolean {
-  return Device.isDevice && Constants.executionEnvironment !== ExecutionEnvironment.StoreClient;
+  return Platform.OS !== 'web' && Device.isDevice && Constants.executionEnvironment !== ExecutionEnvironment.StoreClient;
 }
 
 export type PermissionResult = 'granted' | 'foreground_denied' | 'background_denied';

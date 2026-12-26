@@ -1,6 +1,7 @@
 import { HouseHeader } from '@/features/house';
 import React, { useState } from 'react';
-import { Alert, FlatList, KeyboardAvoidingView, Modal, Pressable, ScrollView, View } from 'react-native';
+import { FlatList, KeyboardAvoidingView, Modal, Pressable, ScrollView, View } from 'react-native';
+import { Alert } from '@/lib/alert';
 import Animated from 'react-native-reanimated';
 import { useListMotion } from '@/theme/motion';
 import { uuid } from '@/lib/uuid';

@@ -1,5 +1,6 @@
 import React, { useState } from 'react';
-import { Alert, Pressable, View } from 'react-native';
+import { Pressable, View } from 'react-native';
+import { Alert } from '@/lib/alert';
 import * as Haptics from 'expo-haptics';
 import { Avatar } from '@/components/Avatar';
 import { Card, Chip, Text } from '@/components/ui';

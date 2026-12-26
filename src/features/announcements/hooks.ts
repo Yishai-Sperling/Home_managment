@@ -1,4 +1,4 @@
-import { Alert } from 'react-native';
+import { Alert } from '@/lib/alert';
 import { useMemo } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useRealtimeInvalidate } from '@/lib/realtime';

@@ -1,20 +1,28 @@
 import React from 'react';
 import {
-  ActivityIndicator, Pressable, StyleSheet, Text as RNText, TextInput, View,
-  type PressableProps, type TextInputProps, type TextProps, type ViewProps, type ViewStyle,
+  ActivityIndicator, Platform, Pressable, StyleSheet, Text as RNText, TextInput, View,
+  type PressableProps, type SwitchProps, type TextInputProps, type TextProps, type ViewProps, type ViewStyle,
 } from 'react-native';
 import * as Haptics from 'expo-haptics';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { radius, spacing, useTheme, font } from '@/theme';
+import { radius, spacing, useTheme, font, type Colors } from '@/theme';
 
 /** תקרה לגודל הפונט כשהמשתמש מגדיל את הטקסט במערכת, כדי שהפריסה לא תישבר (עדיין גדול יותר מהרגיל). */
 export const MAX_FONT_SCALE = 1.3;
 
 type Variant = keyof typeof font;
 
+/** בדפדפן טקסט בלי אותיות עבריות (מספרים, אנגלית, שדה ריק) נצמד לשמאל; מיישרים אותו כמו באפליקציה. */
+const webAlign = Platform.OS === 'web' ? ({ textAlign: 'right' } as const) : null;
+
+/** צבעי מתג. בדפדפן מגדירים גם מסילה כבויה (אחרת היא שקופה) וכפתור לבן (ברירת המחדל שם ירוקה). */
+export const switchColors = (colors: Colors): Pick<SwitchProps, 'trackColor'> => (Platform.OS === 'web'
+  ? { trackColor: { true: colors.primary, false: colors.textMuted }, thumbColor: '#fff', activeThumbColor: '#fff' } as Pick<SwitchProps, 'trackColor'>
+  : { trackColor: { true: colors.primary } });
+
 export function Text({ variant = 'body', muted, style, ...p }: TextProps & { variant?: Variant; muted?: boolean }) {
   const { colors } = useTheme();
-  return <RNText maxFontSizeMultiplier={MAX_FONT_SCALE} {...p} style={[font[variant], { color: muted ? colors.textMuted : colors.text }, style]} />;
+  return <RNText maxFontSizeMultiplier={MAX_FONT_SCALE} {...p} style={[font[variant], webAlign, { color: muted ? colors.textMuted : colors.text }, style]} />;
 }
 
 export function Screen({ children, style, ...p }: ViewProps) {
@@ -38,7 +46,7 @@ export function Button({ title, onPress, variant = 'primary', loading, disabled,
       disabled={disabled || loading}
       onPress={(e) => { Haptics.selectionAsync().catch(() => {}); onPress?.(e); }}
       style={({ pressed }) => [{ backgroundColor: bg, opacity: disabled ? 0.5 : pressed ? 0.85 : 1, borderRadius: radius.md, paddingVertical: 14, paddingHorizontal: spacing.xl, alignItems: 'center', justifyContent: 'center', flexDirection: 'row' }, style]}>
-      {loading ? <ActivityIndicator color={fg} /> : <RNText maxFontSizeMultiplier={MAX_FONT_SCALE} style={{ color: fg, fontSize: 16, fontWeight: '600' }}>{title}</RNText>}
+      {loading ? <ActivityIndicator color={fg} /> : <RNText maxFontSizeMultiplier={MAX_FONT_SCALE} style={{ color: fg, fontSize: 16, fontWeight: '600', textAlign: 'center' }}>{title}</RNText>}
     </Pressable>
   );
 }
@@ -52,7 +60,7 @@ export function Input({ label, style, ...p }: TextInputProps & { label?: string 
         maxFontSizeMultiplier={MAX_FONT_SCALE}
         placeholderTextColor={colors.textMuted}
         {...p}
-        style={[{ backgroundColor: colors.surface, color: colors.text, borderColor: colors.border, borderWidth: 1, borderRadius: radius.md, paddingHorizontal: spacing.lg, paddingVertical: 12, fontSize: 16 }, style]}
+        style={[webAlign, { backgroundColor: colors.surface, color: colors.text, borderColor: colors.border, borderWidth: 1, borderRadius: radius.md, paddingHorizontal: spacing.lg, paddingVertical: 12, fontSize: 16 }, style]}
       />
     </View>
   );

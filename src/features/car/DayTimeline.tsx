@@ -58,7 +58,9 @@ export function DayTimeline({ day, now, reservations, draft, uid, nameOf, scroll
         <Pressable
           style={{ position: 'absolute', top: 0, bottom: 0, start: LABEL_W, end: 0 }}
           onPress={(e) => {
-            const minutes = Math.floor(((e.nativeEvent.locationY / HOUR_HEIGHT) * 60) / 15) * 15;
+            // בדפדפן אירוע הלחיצה הוא click רגיל, בלי locationY
+            const y = e.nativeEvent.locationY ?? (e.nativeEvent as unknown as { offsetY: number }).offsetY;
+            const minutes = Math.floor(((y / HOUR_HEIGHT) * 60) / 15) * 15;
             const at = startOfDay(day);
             at.setMinutes(minutes);
             onSlotPress(at);

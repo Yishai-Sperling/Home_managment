@@ -1,6 +1,6 @@
 import React, { useState } from 'react';
-import { KeyboardAvoidingView, Pressable, ScrollView, Switch, View, useWindowDimensions } from 'react-native';
-import { Button, Chip, Input, Text } from '@/components/ui';
+import { KeyboardAvoidingView, Platform, Pressable, ScrollView, Switch, View, useWindowDimensions } from 'react-native';
+import { Button, Chip, Input, Text, switchColors } from '@/components/ui';
 import { radius, spacing, useTheme } from '@/theme';
 import { KIND_LABELS, KIND_ORDER, LABEL_MAX, VALUE_MAX, validateInfo, type InfoForm } from './helpers';
 
@@ -56,7 +56,7 @@ export function InfoSheet({ title, initial, onClose, onSave }: {
                 <Text variant="label">מוסתר</Text>
                 <Text variant="small" muted>הערך יוצג כ-•••• עד ללחיצה</Text>
               </View>
-              <Switch value={form.is_secret} onValueChange={(v) => set('is_secret', v)} />
+              <Switch value={form.is_secret} onValueChange={(v) => set('is_secret', v)} {...(Platform.OS === 'web' ? switchColors(colors) : null)} />
             </View>
           </ScrollView>
           <View style={{ flexDirection: 'row', gap: spacing.sm }}>

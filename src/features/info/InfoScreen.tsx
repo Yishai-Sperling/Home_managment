@@ -1,6 +1,7 @@
 import React, { useCallback, useMemo, useState } from 'react';
-import { ActivityIndicator, Alert, Linking, Pressable, ScrollView, Share, View } from 'react-native';
-import { router } from 'expo-router';
+import { ActivityIndicator, Linking, Pressable, ScrollView, Share, View } from 'react-native';
+import { goBack } from '@/lib/goBack';
+import { Alert } from '@/lib/alert';
 import * as Clipboard from 'expo-clipboard';
 import * as Haptics from 'expo-haptics';
 import { Ionicons } from '@expo/vector-icons';
@@ -137,7 +138,7 @@ export default function InfoScreen() {
   return (
     <Screen style={pad}>
       <View style={{ flexDirection: 'row', alignItems: 'center', gap: spacing.md, marginBottom: spacing.md }}>
-        <Pressable onPress={() => router.back()} accessibilityLabel="חזרה"
+        <Pressable onPress={() => goBack()} accessibilityLabel="חזרה"
           style={{ width: 40, height: 40, borderRadius: radius.pill, backgroundColor: colors.surfaceAlt, alignItems: 'center', justifyContent: 'center' }}>
           <Ionicons name="chevron-forward" size={22} color={colors.text} />
         </Pressable>

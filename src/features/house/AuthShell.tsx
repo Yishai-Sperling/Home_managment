@@ -3,6 +3,7 @@ import { KeyboardAvoidingView, ScrollView, View } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import Animated, { FadeInDown } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { InstallHint } from '@/components/InstallHint';
 import { Screen, Text } from '@/components/ui';
 import { radius, spacing, useTheme } from '@/theme';
 
@@ -26,6 +27,7 @@ export function AuthShell({ title, subtitle, children }: { title: string; subtit
           <Animated.View entering={FadeInDown.delay(120).duration(400)} style={{ gap: spacing.md }}>
             {children}
           </Animated.View>
+          <InstallHint />
         </ScrollView>
       </KeyboardAvoidingView>
     </Screen>

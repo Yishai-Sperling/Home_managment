@@ -4,6 +4,7 @@ import { router } from 'expo-router';
 import * as Haptics from 'expo-haptics';
 import { Ionicons } from '@expo/vector-icons';
 import Animated, { FadeIn, FadeInDown } from 'react-native-reanimated';
+import { goBack } from '@/lib/goBack';
 import { Button, Card, Input, Text } from '@/components/ui';
 import { supabase } from '@/lib/supabase';
 import { useCurrentHouseId } from '@/lib/session';
@@ -81,7 +82,7 @@ export default function Onboarding() {
           <Choice icon="add-circle" title="צור בית חדש" hint="פתחו בית ושתפו את הקוד עם השותפים" onPress={() => setMode('create')} />
           <Choice icon="key" title="הצטרף לבית" hint="יש לכם קוד מהשותפים? הזינו אותו כאן" onPress={() => setMode('join')} />
           {hasHouse ? (
-            <Button title="חזרה" variant="ghost" onPress={() => router.back()} />
+            <Button title="חזרה" variant="ghost" onPress={() => goBack()} />
           ) : (
             <Button title="התנתקות" variant="ghost" onPress={() => supabase.auth.signOut()} />
           )}

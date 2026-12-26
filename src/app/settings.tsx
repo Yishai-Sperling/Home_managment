@@ -1,11 +1,13 @@
 import React, { useState } from 'react';
-import { Alert, KeyboardAvoidingView, Linking, Platform, Pressable, ScrollView, Share, Switch, View } from 'react-native';
+import { KeyboardAvoidingView, Linking, Platform, Pressable, ScrollView, Share, Switch, View } from 'react-native';
+import { goBack } from '@/lib/goBack';
+import { Alert } from '@/lib/alert';
 import { router } from 'expo-router';
 import * as Haptics from 'expo-haptics';
 import * as Updates from 'expo-updates';
 import { Ionicons } from '@expo/vector-icons';
 import Animated, { FadeIn, FadeInDown, FadeOut, LinearTransition, useAnimatedStyle, useSharedValue, withTiming } from 'react-native-reanimated';
-import { Button, Card, Input, Screen, Text, useScreenPadding } from '@/components/ui';
+import { Button, Card, Input, Screen, Text, switchColors, useScreenPadding } from '@/components/ui';
 import { roleLabels } from '@/lib/labels';
 import { unregisterPush } from '@/features/notifications/registerPush';
 import { NOTIFY_PREF_LABELS, useNotifyPrefs } from '@/features/notifications/prefs';
@@ -46,6 +48,7 @@ export { ErrorBoundary } from 'expo-router';
 
 /** איזה קוד רץ עכשיו: עדכון OTA (קוד + תאריך) או הגרסה המובנית. עוזר לוודא שעדכון הוחל. */
 function versionLabel() {
+  if (Platform.OS === 'web') return 'גרסת אתר';
   try {
     if (Updates.isEmbeddedLaunch || !Updates.updateId) return 'גרסה מובנית (ללא עדכון)';
     const at = Updates.createdAt;
@@ -114,6 +117,7 @@ export default function SettingsScreen() {
   async function shareWhatsapp() {
     if (!house) return;
     const text = `הצטרפו אלינו לבית "${house.name}" באפליקציה! קוד ההצטרפות: ${house.join_code}`;
+    if (Platform.OS === 'web') { Linking.openURL(`https://wa.me/?text=${encodeURIComponent(text)}`).catch(() => {}); return; }
     const url = `whatsapp://send?text=${encodeURIComponent(text)}`;
     try {
       if (await Linking.canOpenURL(url)) await Linking.openURL(url);
@@ -184,7 +188,7 @@ export default function SettingsScreen() {
       <KeyboardAvoidingView behavior="padding" style={{ flex: 1 }}>
       <ScrollView contentContainerStyle={[pad, { paddingBottom: spacing.xxl * 2, gap: spacing.xl }]} keyboardShouldPersistTaps="handled">
         <View style={{ flexDirection: 'row', alignItems: 'center', gap: spacing.md }}>
-          <Pressable onPress={() => router.back()} accessibilityLabel="חזרה" style={{ width: 40, height: 40, borderRadius: radius.pill, backgroundColor: colors.surfaceAlt, alignItems: 'center', justifyContent: 'center' }}>
+          <Pressable onPress={() => goBack()} accessibilityLabel="חזרה" style={{ width: 40, height: 40, borderRadius: radius.pill, backgroundColor: colors.surfaceAlt, alignItems: 'center', justifyContent: 'center' }}>
             <Ionicons name="chevron-forward" size={22} color={colors.text} />
           </Pressable>
           <Text variant="title">הגדרות</Text>
@@ -314,12 +318,13 @@ export default function SettingsScreen() {
                 <Switch
                   value={prefs[key]}
                   onValueChange={(v) => { Haptics.selectionAsync().catch(() => {}); setPref(key, v); }}
-                  trackColor={{ true: colors.primary }}
+                  {...switchColors(colors)}
                   accessibilityLabel={`התראות ${label}`}
                 />
               </View>
             ))}
           </Card>
+          {Platform.OS === 'web' ? <Text variant="small" muted>באתר עדיין אין התראות. ההעדפות כאן חלות על האפליקציה לאנדרואיד.</Text> : null}
           <Text variant="small" muted>{'תזכורות: לפני שריון הרכב שלך ולפני אירועים. "מי הגיע ומי יצא" כבוי כברירת מחדל. "שתף את הכניסות והיציאות שלי" קובע אם אחרים יקבלו התראה כשאתה מגיע או יוצא.'}</Text>
           {prefsError ?<Text variant="small" style={{ color: colors.danger }}>שמירת ההעדפות נכשלה, נסו שוב</Text> : null}
         </Section>
@@ -348,9 +353,9 @@ export default function SettingsScreen() {
           </Section>
         ) : null}
 
-        <Pressable onPress={() => router.push('/diagnostics')} accessibilityRole="button" accessibilityLabel="אבחון" style={{ alignItems: 'center', paddingVertical: spacing.sm }}>
+        {Platform.OS !== 'web' ? <Pressable onPress={() => router.push('/diagnostics')} accessibilityRole="button" accessibilityLabel="אבחון" style={{ alignItems: 'center', paddingVertical: spacing.sm }}>
           <Text variant="small" style={{ color: colors.primary }}>{'אבחון (זיהוי בבית וווידג\'טים)'}</Text>
-        </Pressable>
+        </Pressable> : null}
         <Text variant="small" muted style={{ textAlign: 'center' }}>{versionLabel()}</Text>
       </ScrollView>
       </KeyboardAvoidingView>

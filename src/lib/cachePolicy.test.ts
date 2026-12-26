@@ -11,4 +11,7 @@ describe('shouldPersistQuery', () => {
     expect(shouldPersistQuery(['car', 'h1'], 'pending')).toBe(false);
     expect(shouldPersistQuery(['issue-image', 'a/b.jpg'], 'success')).toBe(false);
   });
+  it('skips comment counts, a Map that JSON cannot restore', () => {
+    expect(shouldPersistQuery(['issue-comment-counts', 'h1'], 'success')).toBe(false);
+  });
 });

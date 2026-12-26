@@ -3,7 +3,7 @@ import { KeyboardAvoidingView, Pressable, ScrollView, Switch, View } from 'react
 import Animated, { FadeIn, FadeOut, SlideInDown, SlideOutDown } from 'react-native-reanimated';
 import { Ionicons } from '@expo/vector-icons';
 import * as Haptics from 'expo-haptics';
-import { Button, Chip, Input, Text } from '@/components/ui';
+import { Button, Chip, Input, Text, switchColors } from '@/components/ui';
 import { radius, spacing, useTheme } from '@/theme';
 import { DAY_LETTERS, DEFAULT_DAYS, toggleDay } from './recurrence';
 import { addDays, dayLabel, isSameDay, startOfDay } from './timeline';
@@ -122,7 +122,7 @@ export function BookingSheet({ mode, now, start, end, conflict, pending, error, 
               <View style={{ flexDirection: 'row', alignItems: 'center', gap: spacing.md }}>
                 <Ionicons name="repeat" size={20} color={colors.primary} />
                 <Text variant="label" style={{ flex: 1 }}>חוזר</Text>
-                <Switch value={recurring} onValueChange={setRec} trackColor={{ true: colors.primary }} />
+                <Switch value={recurring} onValueChange={setRec} {...switchColors(colors)} />
               </View>
             ) : null}
 

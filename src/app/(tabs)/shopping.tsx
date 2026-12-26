@@ -1,6 +1,7 @@
 import { HouseHeader } from '@/features/house';
 import React, { useMemo, useState } from 'react';
-import { Alert, FlatList, Pressable, ScrollView, View } from 'react-native';
+import { FlatList, Pressable, ScrollView, View } from 'react-native';
+import { Alert } from '@/lib/alert';
 import Animated from 'react-native-reanimated';
 import { useListMotion, type ListMotion } from '@/theme/motion';
 import { uuid } from '@/lib/uuid';

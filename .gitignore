@@ -8,3 +8,5 @@ ios/
 android/
 .DS_Store
 .claude/
+
+.vercel

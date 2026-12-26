@@ -1,5 +1,6 @@
 import React, { useMemo, useState } from 'react';
-import { Alert, KeyboardAvoidingView, Pressable, ScrollView, View, useWindowDimensions } from 'react-native';
+import { KeyboardAvoidingView, Pressable, ScrollView, View, useWindowDimensions } from 'react-native';
+import { Alert } from '@/lib/alert';
 import { Ionicons } from '@expo/vector-icons';
 import { Button, Chip, Input, Text } from '@/components/ui';
 import { shoppingCategoryLabels } from '@/lib/labels';
