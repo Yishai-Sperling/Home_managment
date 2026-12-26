@@ -6,8 +6,8 @@ import Animated from 'react-native-reanimated';
 import { useListMotion } from '@/theme/motion';
 import { uuid } from '@/lib/uuid';
 import * as Haptics from 'expo-haptics';
-import { Avatar } from '@/components/Avatar';
-import { Button, Card, Chip, EmptyState, Input, Screen, Text, useScreenPadding } from '@/components/ui';
+import { Avatar, avatarColor } from '@/components/Avatar';
+import { Button, Chip, EmptyState, Input, Screen, Text, useScreenPadding } from '@/components/ui';
 import { radius, spacing, useTheme } from '@/theme';
 import { announcementTypeLabels, priorityLabels } from '@/lib/labels';
 import { useSession } from '@/lib/session';
@@ -56,46 +56,51 @@ export default function AnnouncementsScreen() {
         ListEmptyComponent={isLoading ? undefined : <EmptyState title="אין מודעות" hint="הוסיפו את המודעה הראשונה לבית" />}
         renderItem={({ item: a }) => {
           const high = a.priority === 'high';
+          // פתק צהוב על דלת המקרר, מוטה מעט לכאן או לכאן, עם מגנט בצבע של מי שכתב
+          const tilt = (a.id.charCodeAt(0) + a.id.charCodeAt(a.id.length - 1)) % 2 ? '-1.2deg' : '1deg';
+          const ink = colors.noteText;
           return (
-            <Animated.View entering={motion.entering} exiting={motion.exiting} layout={motion.layout}>
-              <Card style={[
-                { gap: spacing.sm },
-                high && { borderColor: colors.danger, borderWidth: 2, backgroundColor: colors.dangerSoft },
+            <Animated.View entering={motion.entering} exiting={motion.exiting} layout={motion.layout} style={{ paddingTop: 8 }}>
+              <View style={[
+                { gap: spacing.sm, backgroundColor: colors.note, borderRadius: 3, padding: spacing.lg, paddingTop: spacing.lg + 4, transform: [{ rotate: tilt }],
+                  shadowColor: '#000', shadowOpacity: 0.22, shadowRadius: 10, shadowOffset: { width: 0, height: 6 }, elevation: 3 },
                 a.priority === 'low' && { opacity: 0.85 },
               ]}>
-                <View style={{ flexDirection: 'row', alignItems: 'center', gap: spacing.sm }}>
-                  <View style={{ backgroundColor: colors.primarySoft, borderRadius: radius.pill, paddingHorizontal: 10, paddingVertical: 3 }}>
-                    <Text variant="small" style={{ color: colors.primary, fontWeight: '700' }}>
+                <View pointerEvents="none" style={{ position: 'absolute', top: -8, alignSelf: 'center', width: 18, height: 18, borderRadius: 9, backgroundColor: avatarColor(a.created_by),
+                  shadowColor: '#000', shadowOpacity: 0.3, shadowRadius: 3, shadowOffset: { width: 0, height: 2 }, elevation: 4 }} />
+                <View style={{ flexDirection: 'row', alignItems: 'center', gap: spacing.sm, flexWrap: 'wrap' }}>
+                  <View style={{ backgroundColor: 'rgba(0,0,0,0.08)', borderRadius: radius.pill, paddingHorizontal: 10, paddingVertical: 3 }}>
+                    <Text variant="small" style={{ color: ink, fontWeight: '600' }}>
                       {typeIcon[a.type]} {announcementTypeLabels[a.type]}
                     </Text>
                   </View>
                   {high ? (
-                    <View style={{ backgroundColor: colors.danger, borderRadius: radius.pill, paddingHorizontal: 10, paddingVertical: 3 }}>
+                    <View style={{ backgroundColor: colors.primary, borderRadius: radius.pill, paddingHorizontal: 10, paddingVertical: 3 }}>
                       <Text variant="small" style={{ color: '#fff', fontWeight: '700' }}>עדיפות {priorityLabels.high}</Text>
                     </View>
                   ) : null}
                   <View style={{ flex: 1 }} />
                   {canEditAnnouncement(a, session?.user.id, isAdmin) ? (
                     <Pressable hitSlop={10} accessibilityLabel="ערוך" onPress={() => setEditing(a)}>
-                      <Text style={{ color: colors.primary, fontWeight: '600' }}>ערוך</Text>
+                      <Text style={{ color: ink, fontWeight: '600' }}>ערוך</Text>
                     </Pressable>
                   ) : null}
                   {canDeleteAnnouncement(a, session?.user.id, isAdmin) ? (
                     <Pressable hitSlop={10} accessibilityLabel="מחק" onPress={() => confirmDelete(a)}>
-                      <Text style={{ color: colors.danger, fontWeight: '600' }}>מחק</Text>
+                      <Text style={{ color: '#9A2A0C', fontWeight: '600' }}>מחק</Text>
                     </Pressable>
                   ) : null}
                 </View>
-                <Text variant="heading">{a.title}</Text>
-                {a.body ? <Text muted>{a.body}</Text> : null}
+                <Text variant="heading" style={{ color: ink, fontWeight: '700' }}>{a.title}</Text>
+                {a.body ? <Text style={{ color: ink }}>{a.body}</Text> : null}
                 {a.event_date ? (
-                  <Text variant="label" style={{ color: colors.primary }}>📅 {formatEventDate(a.event_date)}</Text>
+                  <Text variant="label" style={{ color: ink }}>📅 {formatEventDate(a.event_date)}</Text>
                 ) : null}
                 <View style={{ flexDirection: 'row', alignItems: 'center', gap: spacing.sm }}>
                   <Avatar name={names.get(a.created_by)} id={a.created_by} size={22} />
-                  <Text variant="small" muted>{names.get(a.created_by) ?? 'דייר'}</Text>
+                  <Text variant="small" style={{ color: ink }}>{names.get(a.created_by) ?? 'דייר'}</Text>
                 </View>
-              </Card>
+              </View>
             </Animated.View>
           );
         }}
