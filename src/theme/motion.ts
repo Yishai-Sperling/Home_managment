@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { Platform } from 'react-native';
-import { Keyframe, LinearTransition } from 'react-native-reanimated';
+import { Easing, Keyframe, LinearTransition, withDelay, withSequence, withTiming } from 'react-native-reanimated';
 
 // זום עדין בלבד: בלי שקיפות ובלי תזוזה.
 export const softEnter = new Keyframe({
@@ -14,6 +14,23 @@ export const softExit = new Keyframe({
 }).duration(150);
 
 export const softLayout = LinearTransition.duration(180);
+
+/** משך ה"קפיצה": עלייה מהירה, ירידה רכה. בסך הכל פחות משליש שנייה. */
+export const POP_UP_MS = 110;
+export const POP_DOWN_MS = 170;
+
+/**
+ * קפיצת הגדלה קצרה (עיגול ה-וי בקניות, מגנט שנצמד): גדל ל-peak וחוזר ל-1, בלי רעידות.
+ * לא משתמשים כאן ב-withSpring: ב-Reanimated 4 ברירת המחדל היא mass 4 ו-stiffness 900,
+ * ושינוי של damping בלבד יוצר קפיץ שרועד שניות ארוכות אחרי שהתנועה כבר נגמרה.
+ */
+export function popScale(peak = 1.2, delay = 0) {
+  const pop = withSequence(
+    withTiming(peak, { duration: POP_UP_MS, easing: Easing.out(Easing.quad) }),
+    withTiming(1, { duration: POP_DOWN_MS, easing: Easing.inOut(Easing.quad) }),
+  );
+  return delay > 0 ? withDelay(delay, pop) : pop;
+}
 
 export interface ListMotion {
   entering: typeof softEnter | undefined;

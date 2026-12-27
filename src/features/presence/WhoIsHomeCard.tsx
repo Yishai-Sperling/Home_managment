@@ -1,6 +1,7 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { Platform, Pressable, View, type LayoutChangeEvent } from 'react-native';
-import Animated, { FadeIn, useAnimatedStyle, useSharedValue, withSequence, withSpring, withTiming } from 'react-native-reanimated';
+import Animated, { FadeIn, useAnimatedStyle, useSharedValue, withSpring } from 'react-native-reanimated';
+import { popScale } from '@/theme/motion';
 import { Alert } from '@/lib/alert';
 import * as Haptics from 'expo-haptics';
 import { Avatar } from '@/components/Avatar';
@@ -50,7 +51,8 @@ function Magnet({ id, name, status, sub, slot, colWidth }: {
       x.value = withSpring(-col * colWidth, spring);
       y.value = withSpring(slot * SLOT_H, spring);
       if (prevCol.current !== col) {
-        scale.value = withSequence(withTiming(1, { duration: 380 }), withSpring(1.22, { damping: 6, stiffness: 400 }), withSpring(1, { damping: 8 }));
+        // הקפיצה מתחילה כשהמגנט כמעט הגיע למקומו, ונגמרת מהר
+        scale.value = popScale(1.18, 320);
       }
     }
     prevCol.current = col;

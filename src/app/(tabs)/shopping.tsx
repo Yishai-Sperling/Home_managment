@@ -2,8 +2,8 @@ import { HouseHeader } from '@/features/house';
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { FlatList, Pressable, ScrollView, View } from 'react-native';
 import { Alert } from '@/lib/alert';
-import Animated, { useAnimatedStyle, useSharedValue, withSequence, withSpring, withTiming } from 'react-native-reanimated';
-import { useListMotion, type ListMotion } from '@/theme/motion';
+import Animated, { useAnimatedStyle, useSharedValue, withTiming } from 'react-native-reanimated';
+import { popScale, useListMotion, type ListMotion } from '@/theme/motion';
 import { uuid } from '@/lib/uuid';
 import * as Haptics from 'expo-haptics';
 import { Ionicons } from '@expo/vector-icons';
@@ -72,7 +72,7 @@ function ItemRow({ item, motion, adderName, isFavorite, onToggle, onEdit, onDele
   useEffect(() => {
     if (firstRender.current) { firstRender.current = false; return; }
     strike.value = withTiming(bought ? 1 : 0, { duration: bought ? 420 : 200 });
-    if (bought) pop.value = withSequence(withSpring(1.3, { damping: 5, stiffness: 400 }), withSpring(1, { damping: 9 }));
+    if (bought) pop.value = popScale(1.25);
   }, [bought, strike, pop]);
   const strikeStyle = useAnimatedStyle(() => ({ transform: [{ scaleX: strike.value }] }));
   const popStyle = useAnimatedStyle(() => ({ transform: [{ scale: pop.value }] }));

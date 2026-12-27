@@ -22,7 +22,7 @@ function TabIcon({ name, color, size, focused }: { name: string; color: string; 
   const { colors } = useTheme();
   const w = useSharedValue(focused ? 18 : 0);
   useEffect(() => {
-    w.value = focused ? withSpring(18, { damping: 14, stiffness: 220 }) : withTiming(0, { duration: 150 });
+    w.value = focused ? withSpring(18, { duration: 260, dampingRatio: 0.7 }) : withTiming(0, { duration: 150 });
   }, [focused, w]);
   const bar = useAnimatedStyle(() => ({ width: w.value }));
   return (
