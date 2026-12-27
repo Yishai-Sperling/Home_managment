@@ -70,7 +70,7 @@ export async function writeCache<T>(name: string, result: T) {
 
 export async function clearCache(name?: string) {
   try {
-    const names = name ? [name] : ['ShoppingWidget', 'WhoIsHomeWidget'];
+    const names = name ? [name] : ['ShoppingWidget', 'WhoIsHomeWidget', 'CarWidget', 'AnnouncementWidget'];
     const keys = names.map((n) => CACHE_PREFIX + n);
     if (!name) keys.push(NAMES_KEY); // ניקוי מלא (התנתקות)
     await Promise.all(keys.map((k) => AsyncStorage.removeItem(k)));
@@ -171,6 +171,97 @@ export async function loadPresence({ freshNames = false }: { freshNames?: boolea
           statusText: presenceText(m),
         };
       }),
+    };
+  } catch {
+    return { state: 'error' };
+  }
+}
+
+// ---------- ווידג'טים חדשים: מפתח הרכב והמודעה האחרונה ----------
+
+export interface CarSnapshot {
+  /** מי מחזיק עכשיו את הרכב (שריון שכבר התחיל ועוד לא נגמר), או null אם הרכב פנוי */
+  current: { name: string; until: string; purpose: string | null; mine: boolean } | null;
+  /** השריון הבא שעוד לא התחיל */
+  next: { name: string; startsAt: string; endsAt: string; mine: boolean } | null;
+}
+
+export interface AnnouncementSnapshot {
+  title: string;
+  body: string | null;
+  author: string;
+  createdAt: string;
+  eventDate: string | null;
+  high: boolean;
+}
+
+interface ReservationRow { user_id: string; starts_at: string; ends_at: string; purpose: string | null }
+
+/** מחלק את השריונים הקרובים ל"עכשיו" ו"הבא" (פונקציה טהורה, נבדקת בטסטים). */
+export function summarizeCar(rows: ReservationRow[], nameOf: (id: string) => string, me: string, now = Date.now()): CarSnapshot {
+  const live = rows.filter((r) => new Date(r.ends_at).getTime() > now).sort((a, b) => a.starts_at.localeCompare(b.starts_at));
+  const cur = live.find((r) => new Date(r.starts_at).getTime() <= now) ?? null;
+  const nxt = live.find((r) => new Date(r.starts_at).getTime() > now) ?? null;
+  return {
+    current: cur ? { name: nameOf(cur.user_id), until: cur.ends_at, purpose: cur.purpose, mine: cur.user_id === me } : null,
+    next: nxt ? { name: nameOf(nxt.user_id), startsAt: nxt.starts_at, endsAt: nxt.ends_at, mine: nxt.user_id === me } : null,
+  };
+}
+
+/** שמות פרטיים של דיירים: קודם מהעותק השמור בטלפון, ואם חסר מישהו, מהשרת. */
+async function firstNames(ids: string[]): Promise<((id: string) => string) | null> {
+  const people = (await readNames()) ?? {};
+  const missing = ids.filter((id) => !people[id]);
+  if (missing.length) {
+    const { data, error } = await supabase.from('profiles').select('id, full_name').in('id', missing);
+    if (error) return null;
+    for (const p of (data ?? []) as { id: string; full_name: string | null }[]) people[p.id] = { name: (p.full_name ?? '').trim(), color: people[p.id]?.color ?? null };
+  }
+  return (id: string) => people[id]?.name.split(/\s+/)[0] || 'דייר';
+}
+
+export async function loadCar(): Promise<WidgetData<CarSnapshot>> {
+  try {
+    const ctx = await houseContext();
+    if (ctx.state !== 'ok') return ctx;
+    const { data: s } = await supabase.auth.getSession();
+    const me = s.session?.user.id ?? '';
+    const { data, error } = await supabase
+      .from('car_reservations')
+      .select('user_id, starts_at, ends_at, purpose')
+      .eq('house_id', ctx.houseId)
+      .gt('ends_at', new Date().toISOString())
+      .order('starts_at', { ascending: true })
+      .limit(3);
+    if (error) return { state: 'error' };
+    const rows = (data ?? []) as ReservationRow[];
+    const nameOf = await firstNames([...new Set(rows.map((r) => r.user_id))]);
+    if (!nameOf) return { state: 'error' };
+    return { state: 'ok', data: summarizeCar(rows, nameOf, me) };
+  } catch {
+    return { state: 'error' };
+  }
+}
+
+/** null = עוד אין מודעות בבית. */
+export async function loadAnnouncement(): Promise<WidgetData<AnnouncementSnapshot | null>> {
+  try {
+    const ctx = await houseContext();
+    if (ctx.state !== 'ok') return ctx;
+    const { data, error } = await supabase
+      .from('announcements')
+      .select('title, body, created_by, created_at, event_date, priority')
+      .eq('house_id', ctx.houseId)
+      .order('created_at', { ascending: false })
+      .limit(1);
+    if (error) return { state: 'error' };
+    const row = (data ?? [])[0] as { title: string; body: string | null; created_by: string; created_at: string; event_date: string | null; priority: string } | undefined;
+    if (!row) return { state: 'ok', data: null };
+    const nameOf = await firstNames([row.created_by]);
+    if (!nameOf) return { state: 'error' };
+    return {
+      state: 'ok',
+      data: { title: row.title, body: row.body, author: nameOf(row.created_by), createdAt: row.created_at, eventDate: row.event_date, high: row.priority === 'high' },
     };
   } catch {
     return { state: 'error' };

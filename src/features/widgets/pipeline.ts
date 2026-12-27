@@ -1,10 +1,10 @@
 import { logRefresh } from './log';
 import { clearRetry, scheduleRetry } from './retry';
-import { clearCache, loadPresence, loadShopping, readCache, writeCache, type MemberSnapshot, type ShoppingSnapshot, type WidgetData } from './data';
+import { clearCache, loadAnnouncement, loadCar, loadPresence, loadShopping, readCache, writeCache, type AnnouncementSnapshot, type CarSnapshot, type MemberSnapshot, type ShoppingSnapshot, type WidgetData } from './data';
 
-export const WIDGET_NAMES = { shopping: 'ShoppingWidget', presence: 'WhoIsHomeWidget' } as const;
+export const WIDGET_NAMES = { shopping: 'ShoppingWidget', presence: 'WhoIsHomeWidget', car: 'CarWidget', announcement: 'AnnouncementWidget' } as const;
 
-export type WidgetResult = WidgetData<ShoppingSnapshot> | WidgetData<MemberSnapshot[]>;
+export type WidgetResult = WidgetData<ShoppingSnapshot> | WidgetData<MemberSnapshot[]> | WidgetData<CarSnapshot> | WidgetData<AnnouncementSnapshot | null>;
 export interface Resolved { result: WidgetResult; at?: number }
 
 const RETRY_DELAY_MS = 1500;
@@ -14,7 +14,10 @@ const inflight = new Map<string, Promise<Resolved>>();
 const FRESH_NAMES_SOURCES = ['open', 'foreground', 'manual'];
 
 const fetchFresh = (name: string, source: string): Promise<WidgetResult> =>
-  name === WIDGET_NAMES.shopping ? loadShopping() : loadPresence({ freshNames: FRESH_NAMES_SOURCES.includes(source) });
+  name === WIDGET_NAMES.shopping ? loadShopping()
+    : name === WIDGET_NAMES.car ? loadCar()
+    : name === WIDGET_NAMES.announcement ? loadAnnouncement()
+    : loadPresence({ freshNames: FRESH_NAMES_SOURCES.includes(source) });
 
 /**
  * מקור האמת היחיד לנתוני ווידג'ט (משמש גם את המשימה ברקע וגם את הרענון מתוך האפליקציה):

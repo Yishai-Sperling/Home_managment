@@ -1,11 +1,11 @@
 import React from 'react';
 import { FlexWidget, TextWidget, registerWidgetTaskHandler, requestWidgetUpdate, type WidgetInfo, type WidgetTaskHandlerProps } from 'react-native-android-widget';
 import { palette } from '@/theme';
-import { readCache, type MemberSnapshot, type ShoppingSnapshot, type WidgetData } from './data';
+import { readCache, type AnnouncementSnapshot, type CarSnapshot, type MemberSnapshot, type ShoppingSnapshot, type WidgetData } from './data';
 import { WIDGET_NAMES, resolveWidget, type WidgetResult } from './pipeline';
 import { rowsForHeight } from './layout';
 import { readOpacity, readShoppingMode } from './prefs';
-import { SHOPPING_ROW_DP, ShoppingWidget, WhoIsHomeWidget, scrollListHeight } from './widgets';
+import { AnnouncementWidget, CarWidget, SHOPPING_ROW_DP, ShoppingWidget, WhoIsHomeWidget, scrollListHeight } from './widgets';
 
 export { WIDGET_NAMES };
 
@@ -24,6 +24,14 @@ function draw(name: string, info: WidgetInfo, result: Result, opacity = 100, upd
       light: <ShoppingWidget c={palette.light} result={r} maxRows={maxRows} bg={bg} updatedAt={updatedAt} scrollHeight={scrollHeight} />,
       dark: <ShoppingWidget c={palette.dark} result={r} maxRows={maxRows} bg={bg} updatedAt={updatedAt} scrollHeight={scrollHeight} />,
     };
+  }
+  if (name === WIDGET_NAMES.car) {
+    const r = result as WidgetData<CarSnapshot>;
+    return { light: <CarWidget c={palette.light} result={r} bg={bg} updatedAt={updatedAt} />, dark: <CarWidget c={palette.dark} result={r} bg={bg} updatedAt={updatedAt} /> };
+  }
+  if (name === WIDGET_NAMES.announcement) {
+    const r = result as WidgetData<AnnouncementSnapshot | null>;
+    return { light: <AnnouncementWidget c={palette.light} result={r} bg={bg} updatedAt={updatedAt} />, dark: <AnnouncementWidget c={palette.dark} result={r} bg={bg} updatedAt={updatedAt} /> };
   }
   const r = result as WidgetData<MemberSnapshot[]>;
   return {

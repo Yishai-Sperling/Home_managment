@@ -65,6 +65,8 @@ export async function enableAutoPresence(houseId: string, home: HomeLocation): P
 export async function disableAutoPresence() {
   await writeConfig(null);
   await stopGeofence();
+  const { stopKeepAlive } = await import('./keepAlive');
+  await stopKeepAlive();
 }
 
 /**
@@ -101,6 +103,8 @@ export async function syncGeofence(houseId: string, home: HomeLocation | null) {
     const bg = await Location.getBackgroundPermissionsAsync();
     if (!bg.granted) return;
     await startGeofence(home);
+    const { syncKeepAlive } = await import('./keepAlive');
+    await syncKeepAlive();
     await refreshAutoPresence(houseId, home);
   } catch { /* לא קריטי */ }
 }
