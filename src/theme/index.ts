@@ -13,6 +13,7 @@ export const palette = {
     success: '#0C0C0D', warning: '#FF4D1A', danger: '#C62D0C',
     dangerSoft: '#FDECE7', successSoft: '#F2F2F0', warningSoft: '#FFF0EA',
     note: '#FFE169', noteText: '#2B2611',
+    atHome: '#16A34A', // הטבעת הירוקה סביב מי שבבית, בווידג'ט
   },
   dark: {
     bg: '#0C0C0D', surface: '#141416', surfaceAlt: '#1F1F22', border: '#26262A', borderStrong: '#4A4A50',
@@ -21,6 +22,7 @@ export const palette = {
     success: '#F4F4F2', warning: '#FF6A3D', danger: '#FF7A5C',
     dangerSoft: '#2E1712', successSoft: '#1F1F22', warningSoft: '#33190F',
     note: '#E6C63D', noteText: '#2B2611',
+    atHome: '#4ADE80',
   },
 };
 

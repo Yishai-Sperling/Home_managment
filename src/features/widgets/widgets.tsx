@@ -129,7 +129,7 @@ export function ShoppingWidget({ c, result, maxRows, bg = 1, updatedAt, scrollHe
   );
 }
 
-const RING: Record<string, keyof Scheme> = { home: 'success', soon: 'warning' };
+const RING: Record<string, keyof Scheme> = { home: 'atHome', soon: 'warning' };
 
 const PAD_X = 24;
 const PAD_Y = 20;
