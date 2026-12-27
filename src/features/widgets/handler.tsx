@@ -55,6 +55,8 @@ async function flushPresence() {
   try {
     const { flushPendingPresence } = await import('@/features/geofence/task');
     await flushPendingPresence();
+    const { checkWifiPresence } = await import('@/features/geofence/wifi');
+    await checkWifiPresence();
   } catch { /* לא קריטי */ }
 }
 

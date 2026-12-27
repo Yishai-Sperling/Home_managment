@@ -10,6 +10,7 @@ import { useAutoPresenceEnabled, useHomeLocation, useSetHomeLocation } from './h
 import { applyAutoPresence } from './task';
 import { disableAutoPresence, enableAutoPresence, geofenceSupported, getCurrentLatLng, measureAgainstHome } from './service';
 import { readKeepAlive, setKeepAlive } from './keepAlive';
+import { learnHomeNetwork } from './wifi';
 
 /** הגדרות "עדכון אוטומטי של מי בבית": מיקום הבית (מנהל) ומתג הפעלה לכל דייר, בהתאם למכשיר. */
 export function AutoPresenceSection() {
@@ -48,6 +49,7 @@ export function AutoPresenceSection() {
         return;
       }
       await applyAutoPresence(houseId, r.verdict, true);
+      if (r.verdict === 'home') await learnHomeNetwork(houseId);
       setCheckText(`אתה במרחק ${dist} מ׳ מהבית${acc}, רדיוס ${home.radius} מ׳: ${r.verdict === 'home' ? 'בבית' : 'בחוץ'}. הסטטוס עודכן.`);
     } finally { setBusy(false); }
   };
@@ -129,6 +131,7 @@ export function AutoPresenceSection() {
       </View>
 
       <Text variant="small" muted>{'המיקום שלך נשאר על הטלפון. לשרת נשלח רק "בבית" או "בחוץ".'}</Text>
+      <Text variant="small" muted>{'גם חיבור לוויי-פיי של הבית מסמן "בבית", כשהמיקום כבוי. האפליקציה לומדת את הרשת לבד בפעם הבאה שהמיקום מזהה שאתה בבית.'}</Text>
 
       {enabled ? (
         <View style={{ flexDirection: 'row', alignItems: 'center', gap: spacing.md }}>

@@ -89,7 +89,9 @@ TaskManager.defineTask<{ locations: Location.LocationObject[] }>(KEEPALIVE_TASK,
     if (!cfg?.enabled || !cfg.home) return;
     await flushPendingPresence();
     const v = verdictFromLocations(data.locations, cfg.home);
-    if (!v || v.verdict === 'unknown') return;
+    const { checkWifiPresence, learnHomeNetwork } = await import('./wifi');
+    if (!v || v.verdict === 'unknown') { await checkWifiPresence(); return; }
     await applyAutoPresence(cfg.houseId, v.verdict); // כולל הגנה מפני ריצוד ושליחה חוזרת זהה
+    if (v.verdict === 'home') await learnHomeNetwork(cfg.houseId);
   } catch { /* משימת רקע לעולם לא זורקת */ }
 });

@@ -82,11 +82,17 @@ export async function refreshAutoPresence(houseId: string, home: HomeLocation) {
       .from('house_members').select('presence, presence_auto, presence_updated_at').eq('house_id', houseId).eq('user_id', uid).maybeSingle();
     if (row?.presence === 'soon' && !row.presence_auto) { await logGeo('בדיקה: דילוג, סימנת "חוזר עוד מעט" ידנית'); return; }
     const reading = await measureAgainstHome(home);
-    if (!reading) { await logGeo('בדיקה: אין מיקום (הרשאה/GPS)'); return; }
+    if (!reading) {
+      await logGeo('בדיקה: אין מיקום (הרשאה/GPS), בודק את הוויי-פיי של הבית');
+      const { checkWifiPresence } = await import('./wifi');
+      await checkWifiPresence(true);
+      return;
+    }
     const acc = reading.accuracy != null ? ` ±${Math.round(reading.accuracy)}` : '';
     await logGeo(`בדיקה: ${Math.round(reading.distance)} מ׳${acc}, רדיוס ${home.radius} → ${reading.verdict}`);
     if (reading.verdict === 'unknown') return;
     const status = reading.verdict;
+    if (status === 'home') { const { learnHomeNetwork } = await import('./wifi'); await learnHomeNetwork(houseId); }
     const ageMs = row?.presence_updated_at ? Date.now() - new Date(row.presence_updated_at).getTime() : Infinity;
     if (row?.presence === status && row.presence_auto && ageMs < 6 * 60 * 60 * 1000) { await logGeo(`בדיקה: כבר רשום ${status}, אין צורך לעדכן`); return; }
     await applyAutoPresence(houseId, status, true);
