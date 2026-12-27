@@ -19,7 +19,7 @@
     },
     "android": {
       "adaptiveIcon": {
-        "backgroundColor": "#4F46E5",
+        "backgroundColor": "#FFFFFF",
         "foregroundImage": "./assets/android-icon-foreground.png",
         "backgroundImage": "./assets/android-icon-background.png",
         "monochromeImage": "./assets/android-icon-monochrome.png"
@@ -36,10 +36,23 @@
       "expo-image-picker",
       "expo-updates",
       [
+        "expo-splash-screen",
+        {
+          "image": "./assets/splash-icon.png",
+          "imageWidth": 200,
+          "resizeMode": "contain",
+          "backgroundColor": "#FFFFFF",
+          "dark": {
+            "image": "./assets/splash-icon-dark.png",
+            "backgroundColor": "#0C0C0D"
+          }
+        }
+      ],
+      [
         "expo-notifications",
         {
           "icon": "./assets/notification-icon.png",
-          "color": "#4F46E5"
+          "color": "#FF4D1A"
         }
       ],
       [
@@ -48,7 +61,7 @@
           "locationAlwaysAndWhenInUsePermission": "האפליקציה משתמשת במיקום כדי לעדכן אוטומטית מי נמצא בבית. המיקום נשאר על הטלפון.",
           "locationWhenInUsePermission": "האפליקציה משתמשת במיקום כדי לקבוע את מיקום הבית.",
           "isAndroidBackgroundLocationEnabled": true,
-          "isAndroidForegroundServiceEnabled": false
+          "isAndroidForegroundServiceEnabled": true
         }
       ],
       [
@@ -78,7 +91,35 @@
               "resizeMode": "horizontal|vertical",
               "updatePeriodMillis": 1800000,
               "previewImage": "./assets/widget-previews/presence.png"
+            },
+            {
+              "name": "CarWidget",
+              "label": "מפתח הרכב",
+              "description": "מי לקח את הרכב ועד מתי, ומי הבא בתור",
+              "minWidth": "110dp",
+              "minHeight": "70dp",
+              "targetCellWidth": 2,
+              "targetCellHeight": 2,
+              "resizeMode": "horizontal|vertical",
+              "updatePeriodMillis": 1800000,
+              "previewImage": "./assets/widget-previews/car.png"
+            },
+            {
+              "name": "AnnouncementWidget",
+              "label": "המודעה האחרונה",
+              "description": "המודעה האחרונה שנתלתה בבית",
+              "minWidth": "110dp",
+              "minHeight": "70dp",
+              "targetCellWidth": 3,
+              "targetCellHeight": 2,
+              "resizeMode": "horizontal|vertical",
+              "updatePeriodMillis": 1800000,
+              "previewImage": "./assets/widget-previews/announcement.png"
             }
+          ],
+          "fonts": [
+            "./assets/fonts/IBMPlexSansHebrew-Regular.ttf",
+            "./assets/fonts/IBMPlexSansHebrew-SemiBold.ttf"
           ]
         }
       ]

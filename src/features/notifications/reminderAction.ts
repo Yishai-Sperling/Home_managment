@@ -28,7 +28,7 @@ function candidatesOf(payload: unknown): (Record<string, unknown> | null)[] | nu
   return candidates;
 }
 
-const WIDGET_SCREENS = ['home', 'shopping'];
+const WIDGET_SCREENS = ['home', 'shopping', 'car', 'announcements'];
 
 /**
  * האם הודעה שהתקבלה ברקע צריכה לרענן ווידג'טים: הודעה שקטה ייעודית, או התראה רגילה על "מי בבית"/קניות.

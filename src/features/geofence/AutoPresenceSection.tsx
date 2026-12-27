@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { Linking, Switch, View } from 'react-native';
 import { Alert } from '@/lib/alert';
 import * as Haptics from 'expo-haptics';
@@ -9,6 +9,8 @@ import { RADIUS_OPTIONS, radiusLabel } from './geo';
 import { useAutoPresenceEnabled, useHomeLocation, useSetHomeLocation } from './hooks';
 import { applyAutoPresence } from './task';
 import { disableAutoPresence, enableAutoPresence, geofenceSupported, getCurrentLatLng, measureAgainstHome } from './service';
+import { readKeepAlive, setKeepAlive } from './keepAlive';
+import { learnHomeNetwork } from './wifi';
 
 /** הגדרות "עדכון אוטומטי של מי בבית": מיקום הבית (מנהל) ומתג הפעלה לכל דייר, בהתאם למכשיר. */
 export function AutoPresenceSection() {
@@ -21,6 +23,17 @@ export function AutoPresenceSection() {
   const [busy, setBusy] = useState(false);
   const supported = geofenceSupported();
   const [checkText, setCheckText] = useState<string | null>(null);
+  const [keepAlive, setKeepAliveState] = useState(false);
+  useEffect(() => { readKeepAlive().then(setKeepAliveState); }, []);
+
+  const toggleKeepAlive = async (next: boolean) => {
+    setBusy(true);
+    try {
+      const ok = await setKeepAlive(next);
+      setKeepAliveState(next && ok);
+      if (next && !ok) Alert.alert('לא הצלחנו להפעיל', 'בדוק שהמיקום בטלפון דלוק ושלאפליקציה יש הרשאת מיקום "אפשר תמיד", ונסה שוב.');
+    } finally { setBusy(false); }
+  };
 
   const checkNow = async () => {
     if (!home || !houseId) return;
@@ -36,6 +49,7 @@ export function AutoPresenceSection() {
         return;
       }
       await applyAutoPresence(houseId, r.verdict, true);
+      if (r.verdict === 'home') await learnHomeNetwork(houseId);
       setCheckText(`אתה במרחק ${dist} מ׳ מהבית${acc}, רדיוס ${home.radius} מ׳: ${r.verdict === 'home' ? 'בבית' : 'בחוץ'}. הסטטוס עודכן.`);
     } finally { setBusy(false); }
   };
@@ -80,7 +94,7 @@ export function AutoPresenceSection() {
 
   const toggle = async (next: boolean) => {
     if (!houseId) return;
-    if (!next) { await disableAutoPresence(); setEnabled(false); return; }
+    if (!next) { await disableAutoPresence(); setEnabled(false); setKeepAliveState(false); await setKeepAlive(false); return; }
     if (!home) return;
     setBusy(true);
     try {
@@ -117,6 +131,17 @@ export function AutoPresenceSection() {
       </View>
 
       <Text variant="small" muted>{'המיקום שלך נשאר על הטלפון. לשרת נשלח רק "בבית" או "בחוץ".'}</Text>
+      <Text variant="small" muted>{'גם חיבור לוויי-פיי של הבית מסמן "בבית", כשהמיקום כבוי. האפליקציה לומדת את הרשת לבד בפעם הבאה שהמיקום מזהה שאתה בבית.'}</Text>
+
+      {enabled ? (
+        <View style={{ flexDirection: 'row', alignItems: 'center', gap: spacing.md }}>
+          <View style={{ flex: 1, gap: 2 }}>
+            <Text style={{ fontWeight: '600' }}>שמור את הזיהוי ער</Text>
+            <Text variant="small" muted>מציג התראה קבועה בשורת ההתראות, כדי שאנדרואיד לא ירדים את הזיהוי. מתאים אם ההגעה הביתה מזוהה באיחור.</Text>
+          </View>
+          <Switch value={keepAlive} onValueChange={toggleKeepAlive} disabled={busy} />
+        </View>
+      ) : null}
 
       {home ? (
         <View style={{ gap: spacing.sm }}>

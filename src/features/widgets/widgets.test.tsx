@@ -41,6 +41,17 @@ describe('widget trees', () => {
     expect(t).toContain('גיל');
     expect(t).toContain('ד');
   });
+  it('draws a green ring only around whoever is home', () => {
+    const member = (id: string, status: 'home' | 'away') => ({ id, name: id, initials: id, color: '#4F46E5', status, statusText: '' });
+    for (const [c, green] of [[palette.light, '#16A34A'], [palette.dark, '#4ADE80']] as const) {
+      const rings = (status: 'home' | 'away') => JSON.stringify(buildWidgetTree(
+        <WhoIsHomeWidget c={c} width={250} height={110} result={{ state: 'ok', data: [member('a', status)] }} />,
+      )).toUpperCase().includes(green);
+      expect(rings('home')).toBe(true);
+      expect(rings('away')).toBe(false);
+    }
+  });
+
   it('adapts the who-is-home layout to the widget shape', () => {
     const row = presenceMetrics(320, 80, 4);
     expect(row.rows).toBe(1);
