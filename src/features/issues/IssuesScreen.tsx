@@ -1,6 +1,6 @@
 import { HouseHeader } from '@/features/house';
 import React, { useState } from 'react';
-import { ActivityIndicator, FlatList, Image, KeyboardAvoidingView, Modal, Pressable, ScrollView, View } from 'react-native';
+import { ActivityIndicator, FlatList, Image, Pressable, ScrollView, View } from 'react-native';
 import { Alert } from '@/lib/alert';
 import Animated from 'react-native-reanimated';
 import { useListMotion } from '@/theme/motion';
@@ -10,7 +10,7 @@ import * as ImagePicker from 'expo-image-picker';
 import { Avatar } from '@/components/Avatar';
 import { useSession } from '@/lib/session';
 import { useIsAdmin } from '@/features/announcements/hooks';
-import { Button, Card, Chip, EmptyState, Input, Screen, Text, useScreenPadding } from '@/components/ui';
+import { Button, SheetModal, Card, Chip, EmptyState, Input, Screen, Text, useScreenPadding } from '@/components/ui';
 import { radius, spacing, useTheme, type Colors } from '@/theme';
 import { issueCategoryLabels, issueStatusLabels, issueUrgencyLabels } from '@/lib/labels';
 import type { Issue, IssueCategory, IssueStatus, IssueUrgency } from '@/types/database';
@@ -112,7 +112,6 @@ export default function IssuesScreen() {
 }
 
 function ReportModal({ visible, onClose }: { visible: boolean; onClose: () => void }) {
-  const { colors } = useTheme();
   const report = useReportIssue();
   const members = useIssueHouseMembers().data ?? [];
   const [title, setTitle] = useState('');
@@ -148,8 +147,7 @@ function ReportModal({ visible, onClose }: { visible: boolean; onClose: () => vo
   };
 
   return (
-    <Modal visible={visible} animationType="slide" presentationStyle="pageSheet" onRequestClose={onClose}>
-      <KeyboardAvoidingView behavior="padding" style={{ flex: 1, backgroundColor: colors.bg }}>
+    <SheetModal visible={visible} onClose={onClose}>
         <ScrollView contentContainerStyle={{ padding: spacing.lg, gap: spacing.lg }} keyboardShouldPersistTaps="handled">
           <Text variant="title">דיווח על תקלה</Text>
           <Input label="כותרת" value={title} onChangeText={setTitle} placeholder="מה התקלה?" />
@@ -177,8 +175,7 @@ function ReportModal({ visible, onClose }: { visible: boolean; onClose: () => vo
             <Button title="ביטול" variant="secondary" onPress={onClose} style={{ flex: 1 }} />
           </View>
         </ScrollView>
-      </KeyboardAvoidingView>
-    </Modal>
+      </SheetModal>
   );
 }
 
@@ -195,13 +192,10 @@ function ChipRow<T extends string>({ label, items, labels, value, onChange }:
 }
 
 function EditModal({ issue, onClose }: { issue: Issue | null; onClose: () => void }) {
-  const { colors } = useTheme();
   return (
-    <Modal visible={!!issue} animationType="slide" presentationStyle="pageSheet" onRequestClose={onClose}>
-      <KeyboardAvoidingView behavior="padding" style={{ flex: 1, backgroundColor: colors.bg }}>
+    <SheetModal visible={!!issue} onClose={onClose}>
         {issue ? <EditForm key={issue.id} issue={issue} onClose={onClose} /> : null}
-      </KeyboardAvoidingView>
-    </Modal>
+      </SheetModal>
   );
 }
 
@@ -259,8 +253,7 @@ function DetailModal({ issue, onClose, onEdit }: { issue: Issue | null; onClose:
   };
 
   return (
-    <Modal visible={!!issue} animationType="slide" presentationStyle="pageSheet" onRequestClose={onClose}>
-      <KeyboardAvoidingView behavior="padding" style={{ flex: 1, backgroundColor: colors.bg }}>
+    <SheetModal visible={!!issue} onClose={onClose}>
         {issue ? (
           <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={{ padding: spacing.lg, gap: spacing.lg }}>
             <View style={{ flexDirection: 'row', gap: spacing.sm }}>
@@ -316,8 +309,7 @@ function DetailModal({ issue, onClose, onEdit }: { issue: Issue | null; onClose:
             <Button title="סגור" variant="secondary" onPress={onClose} />
           </ScrollView>
         ) : null}
-      </KeyboardAvoidingView>
-    </Modal>
+      </SheetModal>
   );
 }
 

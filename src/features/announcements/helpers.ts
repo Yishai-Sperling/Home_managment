@@ -5,6 +5,33 @@ export function sortAnnouncements(list: Announcement[]): Announcement[] {
   return [...list].sort((a, b) => b.created_at.localeCompare(a.created_at));
 }
 
+/** מודעה בלי תאריך אירוע יורדת מהלוח אחרי כמה ימים מהפרסום. */
+export const UNDATED_ANNOUNCEMENT_DAYS = 14;
+
+/**
+ * האם המודעה עדיין רלוונטית ומוצגת בלוח (ובווידג'ט).
+ * עם תאריך אירוע: עד סוף יום האירוע (לפי התאריך המקומי), ומהיום שאחריו היא נחשבת ישנה.
+ * בלי תאריך: 14 ימים מרגע הפרסום.
+ * לא מוחקים כלום: מודעות ישנות נשארות במסד ואפשר לראות אותן בכפתור "מודעות ישנות".
+ */
+export function isAnnouncementActive(
+  a: Pick<Announcement, 'event_date' | 'created_at'>,
+  now = new Date(),
+): boolean {
+  if (a.event_date) return a.event_date.slice(0, 10) >= todayISO(now);
+  const created = Date.parse(a.created_at);
+  if (Number.isNaN(created)) return true;
+  return now.getTime() - created < UNDATED_ANNOUNCEMENT_DAYS * 24 * 60 * 60 * 1000;
+}
+
+/** מפריד בין מודעות פעילות לישנות, תוך שמירה על הסדר. */
+export function splitAnnouncements<T extends Pick<Announcement, 'event_date' | 'created_at'>>(list: T[], now = new Date()) {
+  const active: T[] = [];
+  const old: T[] = [];
+  for (const a of list) (isAnnouncementActive(a, now) ? active : old).push(a);
+  return { active, old };
+}
+
 export function canDeleteAnnouncement(a: Announcement, userId: string | undefined, isAdmin: boolean) {
   return !!userId && (isAdmin || a.created_by === userId);
 }

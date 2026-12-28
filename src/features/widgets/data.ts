@@ -1,4 +1,5 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
+import { isAnnouncementActive } from '@/features/announcements/helpers';
 import { effectivePresence, presenceText, sortByPresence } from '@/features/presence/helpers';
 import { assignAvatarColors, initials } from '@/lib/avatarUtils';
 import { supabase } from '@/lib/supabase';
@@ -243,7 +244,7 @@ export async function loadCar(): Promise<WidgetData<CarSnapshot>> {
   }
 }
 
-/** null = עוד אין מודעות בבית. */
+/** null = אין בבית מודעה רלוונטית (או בכלל אין מודעות). */
 export async function loadAnnouncement(): Promise<WidgetData<AnnouncementSnapshot | null>> {
   try {
     const ctx = await houseContext();
@@ -253,9 +254,11 @@ export async function loadAnnouncement(): Promise<WidgetData<AnnouncementSnapsho
       .select('title, body, created_by, created_at, event_date, priority')
       .eq('house_id', ctx.houseId)
       .order('created_at', { ascending: false })
-      .limit(1);
+      .limit(20);
     if (error) return { state: 'error' };
-    const row = (data ?? [])[0] as { title: string; body: string | null; created_by: string; created_at: string; event_date: string | null; priority: string } | undefined;
+    type Row = { title: string; body: string | null; created_by: string; created_at: string; event_date: string | null; priority: string };
+    // אותו כלל כמו בלוח: מודעה ישנה (אירוע שעבר, או בלי תאריך ויותר מ-14 ימים) לא מוצגת בווידג'ט
+    const row = ((data ?? []) as Row[]).find((r) => isAnnouncementActive(r));
     if (!row) return { state: 'ok', data: null };
     const nameOf = await firstNames([row.created_by]);
     if (!nameOf) return { state: 'error' };

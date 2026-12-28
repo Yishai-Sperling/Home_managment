@@ -1,6 +1,6 @@
 import { HouseHeader } from '@/features/house';
 import React, { useEffect, useRef, useState } from 'react';
-import { FlatList, KeyboardAvoidingView, Modal, Pressable, ScrollView, View, useWindowDimensions, type HostInstance } from 'react-native';
+import { FlatList, Modal, Pressable, ScrollView, View, useWindowDimensions, type HostInstance } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { Alert } from '@/lib/alert';
 import Animated, { Easing, interpolate, runOnJS, useAnimatedStyle, useReducedMotion, useSharedValue, withTiming } from 'react-native-reanimated';
@@ -8,7 +8,7 @@ import { useListMotion } from '@/theme/motion';
 import { uuid } from '@/lib/uuid';
 import * as Haptics from 'expo-haptics';
 import { Avatar, avatarColor } from '@/components/Avatar';
-import { Button, Chip, EmptyState, Input, Screen, Text, useScreenPadding } from '@/components/ui';
+import { Button, SheetModal, Chip, EmptyState, Input, Screen, Text, useScreenPadding } from '@/components/ui';
 import { radius, spacing, useTheme } from '@/theme';
 import { announcementTypeLabels, priorityLabels } from '@/lib/labels';
 import { useSession } from '@/lib/session';
@@ -16,7 +16,7 @@ import type { Announcement, AnnouncementType, Priority } from '@/types/database'
 import { useAddAnnouncement, useAnnouncements, useDeleteAnnouncement, useIsAdmin, useMemberNames, useUpdateAnnouncement } from './hooks';
 import {
   announcementToForm, canDeleteAnnouncement, canEditAnnouncement, emptyAnnouncementForm, formatEventDate,
-  formToAnnouncementFields, parseEventDate, shiftDate, todayISO, type AnnouncementForm as AnnouncementFormState,
+  formToAnnouncementFields, parseEventDate, shiftDate, splitAnnouncements, todayISO, type AnnouncementForm as AnnouncementFormState,
 } from './helpers';
 
 const types = Object.keys(announcementTypeLabels) as AnnouncementType[];
@@ -38,6 +38,11 @@ export default function AnnouncementsScreen() {
   const del = useDeleteAnnouncement();
   const names = useMemberNames();
   const [open, setOpen] = useState(false);
+  const [showOld, setShowOld] = useState(false);
+  // מודעות שעבר זמנן (אירוע שעבר, או בלי תאריך ויותר מ-14 ימים) לא מוצגות בלוח, אבל לא נמחקות
+  const { active, old } = splitAnnouncements(data ?? []);
+  const oldIds = new Set(old.map((a) => a.id));
+  const shown = showOld ? [...active, ...old] : active;
   const [editing, setEditing] = useState<Announcement | null>(null);
   const [listW, setListW] = useState(0);
   const [opened, setOpened] = useState<{ a: Announcement; from: Rect } | null>(null);
@@ -72,7 +77,7 @@ export default function AnnouncementsScreen() {
       </View>
       <FlatList
         key={`cols-${cols}`}
-        data={data ?? []}
+        data={shown}
         keyExtractor={(a) => a.id}
         numColumns={cols}
         refreshing={isRefetching}
@@ -80,13 +85,24 @@ export default function AnnouncementsScreen() {
         onLayout={(e) => setListW(e.nativeEvent.layout.width)}
         columnWrapperStyle={{ gap }}
         contentContainerStyle={{ gap: gap - 2, paddingBottom: 120 }}
-        ListEmptyComponent={isLoading ? undefined : <EmptyState title="אין מודעות" hint="הוסיפו את המודעה הראשונה לבית" />}
+        ListEmptyComponent={isLoading ? undefined : old.length > 0
+          ? <EmptyState title="אין מודעות עדכניות" hint="מודעות שעבר זמנן מוסתרות מהלוח" />
+          : <EmptyState title="אין מודעות" hint="הוסיפו את המודעה הראשונה לבית" />}
+        ListFooterComponent={old.length > 0 ? (
+          <Button
+            variant="ghost"
+            title={showOld ? 'הסתרת מודעות ישנות' : `הצגת מודעות ישנות (${old.length})`}
+            onPress={() => { Haptics.selectionAsync().catch(() => {}); setShowOld((v) => !v); }}
+            style={{ alignSelf: 'center', marginTop: spacing.sm }}
+          />
+        ) : undefined}
         renderItem={({ item: a }) => (
           <Animated.View entering={motion.entering} exiting={motion.exiting} layout={motion.layout} style={{ width: noteW || undefined, flex: noteW ? undefined : 1 }}>
             <SmallNote
               a={a}
               author={names.get(a.created_by)}
               hidden={hiddenId === a.id}
+              faded={oldIds.has(a.id)}
               onPress={() => openNote(a)}
               setRef={(r) => { noteRefs.current[a.id] = r; }}
             />
@@ -145,13 +161,13 @@ function SmallFace({ a, author }: { a: Announcement; author?: string }) {
 }
 
 /** פתק קטן ברשת. לחיצה פותחת אותו בגדול. */
-function SmallNote({ a, author, hidden, onPress, setRef }: {
-  a: Announcement; author?: string; hidden: boolean; onPress: () => void; setRef: (r: HostInstance | null) => void;
+function SmallNote({ a, author, hidden, faded = false, onPress, setRef }: {
+  a: Announcement; author?: string; hidden: boolean; faded?: boolean; onPress: () => void; setRef: (r: HostInstance | null) => void;
 }) {
   const { colors } = useTheme();
   return (
     <Pressable onPress={onPress} accessibilityRole="button" accessibilityLabel={`${a.title}, לחצו לפתיחה`}
-      style={({ pressed }) => ({ paddingTop: PIN_ROOM, opacity: hidden ? 0 : pressed ? 0.85 : 1 })}>
+      style={({ pressed }) => ({ paddingTop: PIN_ROOM, opacity: hidden ? 0 : (faded ? 0.5 : 1) * (pressed ? 0.85 : 1) })}>
       <Pin id={a.created_by} />
       {/* העטיפה לא מוטה, כך שהמדידה שלה היא בדיוק הגודל של הפתק, בלי התוספת של ההטיה */}
       <View ref={setRef} collapsable={false}>
@@ -300,13 +316,10 @@ function OpenNote({ a, from, author, canEdit, canDelete, onShown, onEdit, onDele
 }
 
 function FormModal({ visible, onClose, editing }: { visible: boolean; onClose: () => void; editing?: Announcement | null }) {
-  const { colors } = useTheme();
   return (
-    <Modal visible={visible} animationType="slide" presentationStyle="pageSheet" onRequestClose={onClose}>
-      <KeyboardAvoidingView behavior="padding" style={{ flex: 1, backgroundColor: colors.bg }}>
+    <SheetModal visible={visible} onClose={onClose}>
         {visible ? <AnnouncementForm key={editing?.id ?? 'new'} editing={editing} onClose={onClose} /> : null}
-      </KeyboardAvoidingView>
-    </Modal>
+      </SheetModal>
   );
 }
 
