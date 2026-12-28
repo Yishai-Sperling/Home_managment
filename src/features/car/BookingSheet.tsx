@@ -2,7 +2,7 @@ import React, { useState } from 'react';
 import { KeyboardAvoidingView, Pressable, ScrollView, Switch, View } from 'react-native';
 import Animated, { FadeIn, FadeOut, SlideInDown, SlideOutDown } from 'react-native-reanimated';
 import { Ionicons } from '@expo/vector-icons';
-import * as Haptics from 'expo-haptics';
+import * as Haptics from '@/lib/haptics';
 import { SheetHeader, useBackClose, useSheetDrag } from '@/components/sheet';
 import { useBlockTabSwipe } from '@/components/gestures';
 import { Button, Chip, Input, Text, switchColors } from '@/components/ui';

@@ -1,7 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import { Linking, Switch, View } from 'react-native';
 import { Alert } from '@/lib/alert';
-import * as Haptics from 'expo-haptics';
+import * as Haptics from '@/lib/haptics';
 import { Button, Card, Chip, Text } from '@/components/ui';
 import { useCurrentHouse } from '@/features/house/hooks';
 import { spacing, useTheme } from '@/theme';

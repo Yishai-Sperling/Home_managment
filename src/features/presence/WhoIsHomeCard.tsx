@@ -3,7 +3,7 @@ import { Platform, Pressable, View, type LayoutChangeEvent } from 'react-native'
 import Animated, { FadeIn, useAnimatedStyle, useSharedValue, withSpring } from 'react-native-reanimated';
 import { popScale } from '@/theme/motion';
 import { Alert } from '@/lib/alert';
-import * as Haptics from 'expo-haptics';
+import * as Haptics from '@/lib/haptics';
 import { Avatar } from '@/components/Avatar';
 import { Card, Chip, Text } from '@/components/ui';
 import { useSession } from '@/lib/session';

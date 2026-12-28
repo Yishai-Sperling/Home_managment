@@ -3,7 +3,7 @@ import { KeyboardAvoidingView, Linking, Platform, Pressable, ScrollView, Share, 
 import { goBack } from '@/lib/goBack';
 import { Alert } from '@/lib/alert';
 import { router } from 'expo-router';
-import * as Haptics from 'expo-haptics';
+import * as Haptics from '@/lib/haptics';
 import * as Updates from 'expo-updates';
 import { Ionicons } from '@expo/vector-icons';
 import Animated, { FadeIn, FadeInDown, FadeOut, LinearTransition, useAnimatedStyle, useSharedValue, withTiming } from 'react-native-reanimated';

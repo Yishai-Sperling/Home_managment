@@ -1,6 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import { Linking, Platform, Pressable, View } from 'react-native';
-import * as Haptics from 'expo-haptics';
+import * as Haptics from '@/lib/haptics';
 import { Card, Text } from '@/components/ui';
 import { spacing, radius, useTheme } from '@/theme';
 import { refreshWidgets } from './handler';

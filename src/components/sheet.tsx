@@ -8,7 +8,7 @@ import Animated, {
 } from 'react-native-reanimated';
 import { scheduleOnRN } from 'react-native-worklets';
 import { Ionicons } from '@expo/vector-icons';
-import * as Haptics from 'expo-haptics';
+import * as Haptics from '@/lib/haptics';
 import { Text } from '@/components/ui';
 import { radius, spacing, useTheme } from '@/theme';
 import { useBlockTabSwipe } from '@/components/gestures';
@@ -19,6 +19,9 @@ export const DISMISS_VELOCITY = 900;
 /** עקומת הגיליון של iOS: יציאה מהירה ונחיתה רכה. */
 export const EASE_SHEET = Easing.bezier(0.32, 0.72, 0, 1);
 const EASE_OUT = Easing.bezier(0.23, 1, 0.32, 1);
+
+/** באתר: הדפדפן לא ינסה לגלול כשגוררים את ראש הגיליון, וכך הגרירה לא נקטעת. */
+export const noTouchScroll = (Platform.OS === 'web' ? { touchAction: 'none' } : {}) as ViewStyle;
 
 const lightTap = () => { Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light).catch(() => {}); };
 
@@ -114,8 +117,8 @@ export function SheetHeader({ title, onClose, gesture, children, style }: {
   children?: React.ReactNode; style?: ViewStyle;
 }) {
   return (
-    <GestureDetector gesture={gesture} touchAction="none">
-      <View collapsable={false} style={style}>
+    <GestureDetector gesture={gesture}>
+      <View collapsable={false} style={[noTouchScroll, style]}>
         <SheetHandle />
         <View style={{ flexDirection: 'row', alignItems: 'center', gap: spacing.md, minHeight: 40 }}>
           {children ?? <Text variant="heading" style={{ flex: 1 }}>{title}</Text>}
@@ -172,6 +175,7 @@ export function SheetModal({ visible, onClose, title, children }: {
   const { height } = useWindowDimensions();
   const [mounted, setMounted] = useState(visible);
   if (visible && !mounted) setMounted(true);
+  useBlockTabSwipe(mounted);
   const y = useSharedValue(height);
   const { gesture, sheetStyle, backdropStyle } = useSheetDrag(onClose, { y, animateOut: false });
   const hide = useCallback(() => setMounted(false), []);

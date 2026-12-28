@@ -1,7 +1,8 @@
 import React, { useState } from 'react';
+import { useBlockTabSwipe } from '@/components/gestures';
 import { Modal, Pressable, View } from 'react-native';
 import { router } from 'expo-router';
-import * as Haptics from 'expo-haptics';
+import * as Haptics from '@/lib/haptics';
 import { Ionicons } from '@expo/vector-icons';
 import Animated, { FadeIn, FadeInDown } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -40,6 +41,7 @@ export function HouseHeader({ title }: { title?: string }) {
   const houses = useHouses();
   const switchHouse = useSwitchHouse();
   const [open, setOpen] = useState(false);
+  useBlockTabSwipe(open);
 
   const pick = (id: string) => {
     if (id !== house?.id) {

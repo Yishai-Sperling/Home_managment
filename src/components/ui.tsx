@@ -3,7 +3,7 @@ import {
   ActivityIndicator, Platform, Pressable, StyleSheet, Text as RNText, TextInput, View,
   type PressableProps, type SwitchProps, type TextInputProps, type TextProps, type ViewProps, type ViewStyle,
 } from 'react-native';
-import * as Haptics from 'expo-haptics';
+import * as Haptics from '@/lib/haptics';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { familyFor, radius, spacing, useTheme, font, type Colors } from '@/theme';
 

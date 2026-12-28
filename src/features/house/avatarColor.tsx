@@ -2,7 +2,7 @@ import React from 'react';
 import { Pressable, View } from 'react-native';
 import { Alert } from '@/lib/alert';
 import { MaterialCommunityIcons } from '@expo/vector-icons';
-import * as Haptics from 'expo-haptics';
+import * as Haptics from '@/lib/haptics';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { Text } from '@/components/ui';
 import { PALETTE, isAvatarColor } from '@/lib/avatarUtils';

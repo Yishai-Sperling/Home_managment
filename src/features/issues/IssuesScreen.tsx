@@ -7,7 +7,7 @@ import { Alert } from '@/lib/alert';
 import Animated from 'react-native-reanimated';
 import { useListMotion } from '@/theme/motion';
 import { uuid } from '@/lib/uuid';
-import * as Haptics from 'expo-haptics';
+import * as Haptics from '@/lib/haptics';
 import * as ImagePicker from 'expo-image-picker';
 import { Avatar } from '@/components/Avatar';
 import { useSession } from '@/lib/session';
@@ -15,6 +15,7 @@ import { useIsAdmin } from '@/features/announcements/hooks';
 import { Button, Card, Chip, EmptyState, Input, Screen, Text, useScreenPadding } from '@/components/ui';
 import { SheetModal } from '@/components/sheet';
 import { ActionSheet } from '@/features/car/ActionSheet';
+import { LongPressArea, webLongPress } from '@/components/gestures';
 import { radius, spacing, useTheme, type Colors } from '@/theme';
 import { issueCategoryLabels, issueStatusLabels, issueUrgencyLabels } from '@/lib/labels';
 import type { Issue, IssueCategory, IssueStatus, IssueUrgency } from '@/types/database';
@@ -92,10 +93,11 @@ export default function IssuesScreen() {
           const assignee = members.find((m) => m.user_id === i.assignee_id);
           return (
             <Animated.View entering={motion.entering} exiting={motion.exiting} layout={motion.layout}>
+              <LongPressArea onLongPress={() => setQuickId(i.id)}>
               <Pressable
-                onPress={() => { Haptics.selectionAsync().catch(() => {}); setSelectedId(i.id); }}
-                onLongPress={() => { Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium).catch(() => {}); setQuickId(i.id); }}
-                delayLongPress={350}
+                onPress={() => setSelectedId(i.id)}
+                onLongPress={webLongPress(() => setQuickId(i.id))}
+                delayLongPress={400}
                 accessibilityHint="לחיצה ארוכה לשינוי סטטוס מהיר">
                 <Card style={[{ gap: spacing.sm }, i.urgency === 'urgent' && i.status !== 'closed' && { borderColor: colors.danger, borderWidth: 2 }, i.status === 'closed' && { opacity: 0.65 }]}>
                   <View style={{ flexDirection: 'row', gap: spacing.sm, alignItems: 'center' }}>
@@ -114,6 +116,7 @@ export default function IssuesScreen() {
                   </View>
                 </Card>
               </Pressable>
+              </LongPressArea>
             </Animated.View>
           );
         }}

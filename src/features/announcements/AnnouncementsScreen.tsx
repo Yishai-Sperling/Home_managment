@@ -6,12 +6,13 @@ import { Alert } from '@/lib/alert';
 import Animated, { Easing, interpolate, runOnJS, useAnimatedStyle, useReducedMotion, useSharedValue, withTiming } from 'react-native-reanimated';
 import { useListMotion } from '@/theme/motion';
 import { uuid } from '@/lib/uuid';
-import * as Haptics from 'expo-haptics';
+import * as Haptics from '@/lib/haptics';
 import { Avatar, avatarColor } from '@/components/Avatar';
 import { Button, Chip, EmptyState, Input, Screen, Text, useScreenPadding } from '@/components/ui';
 import { SheetModal } from '@/components/sheet';
 import { ActionSheet } from '@/features/car/ActionSheet';
 import { useScrollToTop } from 'expo-router';
+import { LongPressArea, useBlockTabSwipe, webLongPress } from '@/components/gestures';
 import { radius, spacing, useTheme } from '@/theme';
 import { announcementTypeLabels, priorityLabels } from '@/lib/labels';
 import { useSession } from '@/lib/session';
@@ -112,7 +113,7 @@ export default function AnnouncementsScreen() {
               faded={oldIds.has(a.id)}
               onPress={() => openNote(a)}
               onLongPress={canEditAnnouncement(a, session?.user.id, isAdmin) || canDeleteAnnouncement(a, session?.user.id, isAdmin)
-                ? () => { Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium).catch(() => {}); setQuick(a); }
+                ? () => setQuick(a)
                 : undefined}
               setRef={(r) => { noteRefs.current[a.id] = r; }}
             />
@@ -188,7 +189,8 @@ function SmallNote({ a, author, hidden, faded = false, onPress, onLongPress, set
 }) {
   const { colors } = useTheme();
   return (
-    <Pressable onPress={onPress} onLongPress={onLongPress} delayLongPress={350} accessibilityRole="button" accessibilityLabel={`${a.title}, לחצו לפתיחה`}
+    <LongPressArea onLongPress={onLongPress}>
+    <Pressable onPress={onPress} onLongPress={webLongPress(onLongPress)} delayLongPress={400} accessibilityRole="button" accessibilityLabel={`${a.title}, לחצו לפתיחה`}
       style={({ pressed }) => ({ paddingTop: PIN_ROOM, opacity: hidden ? 0 : (faded ? 0.5 : 1) * (pressed ? 0.85 : 1) })}>
       <Pin id={a.created_by} />
       {/* העטיפה לא מוטה, כך שהמדידה שלה היא בדיוק הגודל של הפתק, בלי התוספת של ההטיה */}
@@ -202,6 +204,7 @@ function SmallNote({ a, author, hidden, faded = false, onPress, onLongPress, set
         </View>
       </View>
     </Pressable>
+    </LongPressArea>
   );
 }
 
@@ -263,6 +266,7 @@ function OpenNote({ a, from, author, canEdit, canDelete, onShown, onEdit, onDele
   onShown: () => void; onEdit: () => void; onDelete: (close: () => void) => void; onClosed: () => void;
 }) {
   const { colors } = useTheme();
+  useBlockTabSwipe();
   const reduce = useReducedMotion();
   const { width: winW, height: winH } = useWindowDimensions();
   const [contentH, setContentH] = useState<number | null>(null);

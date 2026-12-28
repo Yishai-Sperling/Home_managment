@@ -1,14 +1,15 @@
 import { HouseHeader } from '@/features/house';
 import React, { useEffect, useMemo, useRef, useState } from 'react';
-import { FlatList, Pressable, View } from 'react-native';
+import { FlatList, Platform, Pressable, View } from 'react-native';
 import { Alert } from '@/lib/alert';
 import Animated, { Extrapolation, interpolate, ReduceMotion, useAnimatedStyle, useSharedValue, withSpring, withTiming } from 'react-native-reanimated';
 import { GestureDetector, ScrollView as GHScrollView, usePanGesture } from 'react-native-gesture-handler';
 import { scheduleOnRN } from 'react-native-worklets';
 import { useScrollToTop } from 'expo-router';
+import { useWebRowSwipe } from '@/components/gestures';
 import { popScale, useListMotion, type ListMotion } from '@/theme/motion';
 import { uuid } from '@/lib/uuid';
-import * as Haptics from 'expo-haptics';
+import * as Haptics from '@/lib/haptics';
 import { Ionicons } from '@expo/vector-icons';
 import { Button, Card, Chip, EmptyState, Input, Screen, Text, useScreenPadding } from '@/components/ui';
 import { Avatar } from '@/components/Avatar';
@@ -91,7 +92,10 @@ function ItemRow({ item, motion, adderName, isFavorite, onToggle, onEdit, onDele
   const rowW = useSharedValue(320);
   const armed = useSharedValue(0);
   const tick = () => { Haptics.selectionAsync().catch(() => {}); };
+  // באתר: זיהוי החלקה שלא תופס את המגע, כדי שגלילה שמתחילה על פריט תעבוד תמיד
+  const webSwipe = useWebRowSwipe(onToggle, confirmDelete);
   const swipe = usePanGesture({
+    enabled: Platform.OS !== 'web',
     activeOffsetX: [-14, 14],
     failOffsetY: [-10, 10],
     onUpdate: (e) => {
@@ -131,7 +135,50 @@ function ItemRow({ item, motion, adderName, isFavorite, onToggle, onEdit, onDele
             <Text variant="label" style={{ color: '#fff' }}>מחיקה</Text>
           </View>
         </Animated.View>
-        <GestureDetector gesture={swipe} touchAction="pan-y">
+        {Platform.OS === 'web' ? (
+          <View {...webSwipe}>
+          <Animated.View style={[{
+            backgroundColor: colors.surface, borderRadius: radius.lg, padding: spacing.md, borderWidth: 1, borderColor: colors.border,
+          }, rowStyle]}>
+            <View style={{ flexDirection: 'row', alignItems: 'center', gap: spacing.md, opacity: bought ? 0.75 : 1 }}>
+            <Pressable onPress={onToggle} hitSlop={8} accessibilityRole="checkbox" accessibilityLabel={item.name} accessibilityState={{ checked: bought }}>
+              <Animated.View style={[{
+                width: 28, height: 28, borderRadius: 14, borderWidth: 2, alignItems: 'center', justifyContent: 'center',
+                borderColor: bought ? colors.ink : colors.borderStrong, backgroundColor: bought ? colors.ink : 'transparent',
+              }, popStyle]}>
+                {bought ? <Ionicons name="checkmark" size={18} color={colors.inkText} /> : null}
+              </Animated.View>
+            </Pressable>
+            <Pressable onPress={onEdit} onLongPress={confirmDelete} accessibilityRole="button" accessibilityLabel={`עריכת ${item.name}`} style={{ flex: 1, gap: 2 }}>
+              <View style={{ alignSelf: 'flex-start', maxWidth: '100%' }}>
+                <Text variant="body" style={{ fontWeight: '600', color: bought ? colors.textMuted : colors.text }}>{item.name}</Text>
+                <Animated.View pointerEvents="none" style={[{ position: 'absolute', start: -2, end: -2, top: '52%', height: 2, borderRadius: 1, backgroundColor: colors.primary, transformOrigin: 'right' } as object, strikeStyle]} />
+              </View>
+              <View style={{ flexDirection: 'row', alignItems: 'center', gap: spacing.xs }}>
+                <Ionicons name={categoryIcon[item.category]} size={14} color={colors.textMuted} />
+                <Text variant="small" muted>
+                  {shoppingCategoryLabels[item.category]}{item.quantity ? ` · ${item.quantity}` : ''}
+                </Text>
+              </View>
+            </Pressable>
+            <Avatar name={adderName} id={item.added_by || item.id} size={24} />
+            <Pressable
+              onPress={onToggleFavorite}
+              hitSlop={10}
+              accessibilityRole="button"
+              accessibilityLabel={isFavorite ? 'הסר מהקבועים' : 'הוסף לקבועים'}
+              accessibilityState={{ selected: isFavorite }}
+              style={{ padding: spacing.xs }}>
+              <Ionicons name={isFavorite ? 'star' : 'star-outline'} size={20} color={isFavorite ? colors.warning : colors.textMuted} />
+            </Pressable>
+            <Pressable onPress={confirmDelete} hitSlop={10} accessibilityLabel="מחק" style={{ padding: spacing.xs }}>
+              <Ionicons name="trash-outline" size={20} color={colors.danger} />
+            </Pressable>
+            </View>
+          </Animated.View>
+          </View>
+        ) : (
+        <GestureDetector gesture={swipe}>
           <Animated.View collapsable={false} style={[{
             backgroundColor: colors.surface, borderRadius: radius.lg, padding: spacing.md, borderWidth: 1, borderColor: colors.border,
           }, rowStyle]}>
@@ -172,6 +219,7 @@ function ItemRow({ item, motion, adderName, isFavorite, onToggle, onEdit, onDele
             </View>
           </Animated.View>
         </GestureDetector>
+        )}
       </View>
     </Animated.View>
   );

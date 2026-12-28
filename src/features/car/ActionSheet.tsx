@@ -2,10 +2,10 @@ import React from 'react';
 import { Pressable, View } from 'react-native';
 import Animated, { FadeIn, FadeOut, SlideInDown, SlideOutDown } from 'react-native-reanimated';
 import { Ionicons } from '@expo/vector-icons';
-import * as Haptics from 'expo-haptics';
+import * as Haptics from '@/lib/haptics';
 import { Avatar } from '@/components/Avatar';
 import { Text } from '@/components/ui';
-import { CloseX, SheetHandle, useBackClose, useSheetDrag } from '@/components/sheet';
+import { CloseX, SheetHandle, noTouchScroll, useBackClose, useSheetDrag } from '@/components/sheet';
 import { useBlockTabSwipe } from '@/components/gestures';
 import { GestureDetector } from 'react-native-gesture-handler';
 import { radius, spacing, useTheme } from '@/theme';
@@ -42,8 +42,8 @@ export function ActionSheet({ title, lines, person, recurring, actions, onClose 
       </Animated.View>
       <Animated.View entering={SlideInDown.duration(220)} exiting={SlideOutDown.duration(180)} style={{ position: 'absolute', bottom: 0, start: 0, end: 0 }}>
         <Animated.View style={[{ backgroundColor: colors.surface, borderTopLeftRadius: radius.lg * 1.4, borderTopRightRadius: radius.lg * 1.4, paddingHorizontal: spacing.lg, paddingBottom: spacing.xl, gap: spacing.md }, sheetStyle]}>
-          <GestureDetector gesture={gesture} touchAction="none">
-            <View collapsable={false}>
+          <GestureDetector gesture={gesture}>
+            <View collapsable={false} style={noTouchScroll}>
               <SheetHandle />
               <View style={{ flexDirection: 'row', alignItems: 'center', gap: spacing.md }}>
                 {person ? <Avatar id={person.id} name={person.name} size={36} /> : null}

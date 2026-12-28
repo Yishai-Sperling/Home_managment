@@ -1,6 +1,6 @@
 import React, { useState } from 'react';
 import { Link } from 'expo-router';
-import * as Haptics from 'expo-haptics';
+import * as Haptics from '@/lib/haptics';
 import { Button, Input, Text } from '@/components/ui';
 import { supabase } from '@/lib/supabase';
 import { AuthShell, ErrorText } from '@/features/house/AuthShell';

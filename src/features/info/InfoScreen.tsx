@@ -3,7 +3,7 @@ import { ActivityIndicator, Linking, Pressable, RefreshControl, ScrollView, Shar
 import { goBack } from '@/lib/goBack';
 import { Alert } from '@/lib/alert';
 import * as Clipboard from 'expo-clipboard';
-import * as Haptics from 'expo-haptics';
+import * as Haptics from '@/lib/haptics';
 import { Ionicons } from '@expo/vector-icons';
 import Animated from 'react-native-reanimated';
 import { Button, Card, Chip, Screen, Text, useScreenPadding } from '@/components/ui';
