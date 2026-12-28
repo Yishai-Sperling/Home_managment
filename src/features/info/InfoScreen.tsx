@@ -1,5 +1,5 @@
 import React, { useCallback, useMemo, useState } from 'react';
-import { ActivityIndicator, Linking, Pressable, ScrollView, Share, View } from 'react-native';
+import { ActivityIndicator, Linking, Pressable, RefreshControl, ScrollView, Share, View } from 'react-native';
 import { goBack } from '@/lib/goBack';
 import { Alert } from '@/lib/alert';
 import * as Clipboard from 'expo-clipboard';
@@ -165,7 +165,8 @@ export default function InfoScreen() {
           </View>
         </View>
       ) : (
-        <ScrollView contentContainerStyle={{ gap: spacing.sm, paddingBottom: spacing.xxl }} keyboardShouldPersistTaps="handled">
+        <ScrollView contentContainerStyle={{ gap: spacing.sm, paddingBottom: spacing.xxl }} keyboardShouldPersistTaps="handled"
+          refreshControl={<RefreshControl refreshing={q.isRefetching} onRefresh={() => { q.refetch(); }} />}>
           {items.map((item) => (
             <Animated.View key={item.id} entering={motion.entering} exiting={motion.exiting} layout={motion.layout}>
               <InfoRow item={item} canDelete={canDeleteInfo(item, userId, isAdmin)}

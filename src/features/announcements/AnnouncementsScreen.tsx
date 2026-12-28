@@ -8,7 +8,10 @@ import { useListMotion } from '@/theme/motion';
 import { uuid } from '@/lib/uuid';
 import * as Haptics from 'expo-haptics';
 import { Avatar, avatarColor } from '@/components/Avatar';
-import { Button, SheetModal, Chip, EmptyState, Input, Screen, Text, useScreenPadding } from '@/components/ui';
+import { Button, Chip, EmptyState, Input, Screen, Text, useScreenPadding } from '@/components/ui';
+import { SheetModal } from '@/components/sheet';
+import { ActionSheet } from '@/features/car/ActionSheet';
+import { useScrollToTop } from 'expo-router';
 import { radius, spacing, useTheme } from '@/theme';
 import { announcementTypeLabels, priorityLabels } from '@/lib/labels';
 import { useSession } from '@/lib/session';
@@ -49,6 +52,9 @@ export default function AnnouncementsScreen() {
   // הפתק ברשת מוסתר רק אחרי שהעותק הפתוח כבר על המסך, כדי שלא יהיה רגע בלי אף אחד מהם
   const [hiddenId, setHiddenId] = useState<string | null>(null);
   const noteRefs = useRef<Record<string, HostInstance | null>>({});
+  const [quick, setQuick] = useState<Announcement | null>(null);
+  const listRef = useRef<FlatList<Announcement>>(null);
+  useScrollToTop(listRef);
 
   // שני פתקים בשורה בטלפון, שלושה כשהמסך רחב (טאבלט או דפדפן במחשב)
   const cols = winW >= 700 ? 3 : 2;
@@ -76,6 +82,7 @@ export default function AnnouncementsScreen() {
         <Button title="+ מודעה חדשה" onPress={() => setOpen(true)} style={{ paddingVertical: 10 }} />
       </View>
       <FlatList
+        ref={listRef}
         key={`cols-${cols}`}
         data={shown}
         keyExtractor={(a) => a.id}
@@ -104,6 +111,9 @@ export default function AnnouncementsScreen() {
               hidden={hiddenId === a.id}
               faded={oldIds.has(a.id)}
               onPress={() => openNote(a)}
+              onLongPress={canEditAnnouncement(a, session?.user.id, isAdmin) || canDeleteAnnouncement(a, session?.user.id, isAdmin)
+                ? () => { Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium).catch(() => {}); setQuick(a); }
+                : undefined}
               setRef={(r) => { noteRefs.current[a.id] = r; }}
             />
           </Animated.View>
@@ -120,6 +130,18 @@ export default function AnnouncementsScreen() {
           onEdit={() => { const a = opened.a; setOpened(null); setHiddenId(null); setEditing(a); }}
           onDelete={(close) => confirmDelete(opened.a, close)}
           onClosed={() => { setOpened(null); setHiddenId(null); }}
+        />
+      ) : null}
+      {quick ? (
+        <ActionSheet
+          title={quick.title}
+          lines={[]}
+          actions={[
+            { label: 'פתח את המודעה', icon: 'open-outline', onPress: () => { const a = quick; setQuick(null); openNote(a); } },
+            ...(canEditAnnouncement(quick, session?.user.id, isAdmin) ? [{ label: 'ערוך', icon: 'create-outline' as const, onPress: () => { const a = quick; setQuick(null); setEditing(a); } }] : []),
+            ...(canDeleteAnnouncement(quick, session?.user.id, isAdmin) ? [{ label: 'מחק', icon: 'trash-outline' as const, destructive: true, onPress: () => { const a = quick; setQuick(null); confirmDelete(a); } }] : []),
+          ]}
+          onClose={() => setQuick(null)}
         />
       ) : null}
       <FormModal visible={open} onClose={() => setOpen(false)} />
@@ -161,12 +183,12 @@ function SmallFace({ a, author }: { a: Announcement; author?: string }) {
 }
 
 /** פתק קטן ברשת. לחיצה פותחת אותו בגדול. */
-function SmallNote({ a, author, hidden, faded = false, onPress, setRef }: {
-  a: Announcement; author?: string; hidden: boolean; faded?: boolean; onPress: () => void; setRef: (r: HostInstance | null) => void;
+function SmallNote({ a, author, hidden, faded = false, onPress, onLongPress, setRef }: {
+  a: Announcement; author?: string; hidden: boolean; faded?: boolean; onPress: () => void; onLongPress?: () => void; setRef: (r: HostInstance | null) => void;
 }) {
   const { colors } = useTheme();
   return (
-    <Pressable onPress={onPress} accessibilityRole="button" accessibilityLabel={`${a.title}, לחצו לפתיחה`}
+    <Pressable onPress={onPress} onLongPress={onLongPress} delayLongPress={350} accessibilityRole="button" accessibilityLabel={`${a.title}, לחצו לפתיחה`}
       style={({ pressed }) => ({ paddingTop: PIN_ROOM, opacity: hidden ? 0 : (faded ? 0.5 : 1) * (pressed ? 0.85 : 1) })}>
       <Pin id={a.created_by} />
       {/* העטיפה לא מוטה, כך שהמדידה שלה היא בדיוק הגודל של הפתק, בלי התוספת של ההטיה */}
@@ -317,7 +339,7 @@ function OpenNote({ a, from, author, canEdit, canDelete, onShown, onEdit, onDele
 
 function FormModal({ visible, onClose, editing }: { visible: boolean; onClose: () => void; editing?: Announcement | null }) {
   return (
-    <SheetModal visible={visible} onClose={onClose}>
+    <SheetModal visible={visible} onClose={onClose} title={editing ? 'עריכת מודעה' : 'מודעה חדשה'}>
         {visible ? <AnnouncementForm key={editing?.id ?? 'new'} editing={editing} onClose={onClose} /> : null}
       </SheetModal>
   );
@@ -351,7 +373,6 @@ function AnnouncementForm({ onClose, editing }: { onClose: () => void; editing?:
 
   return (
         <ScrollView contentContainerStyle={{ padding: spacing.lg, gap: spacing.lg }} keyboardShouldPersistTaps="handled">
-          <Text variant="title">{editing ? 'עריכת מודעה' : 'מודעה חדשה'}</Text>
           <Input label="כותרת" value={title} onChangeText={setTitle} placeholder="על מה המודעה?" />
           <Input label="תוכן" value={body} onChangeText={setBody} multiline style={{ minHeight: 90, textAlignVertical: 'top' }} />
           <View style={{ gap: spacing.sm }}>

@@ -1,6 +1,8 @@
 import { HouseHeader } from '@/features/house';
-import React, { useState } from 'react';
+import React, { useRef, useState } from 'react';
 import { ActivityIndicator, FlatList, Image, Pressable, ScrollView, View } from 'react-native';
+import { ScrollView as GHScrollView } from 'react-native-gesture-handler';
+import { useScrollToTop } from 'expo-router';
 import { Alert } from '@/lib/alert';
 import Animated from 'react-native-reanimated';
 import { useListMotion } from '@/theme/motion';
@@ -10,7 +12,9 @@ import * as ImagePicker from 'expo-image-picker';
 import { Avatar } from '@/components/Avatar';
 import { useSession } from '@/lib/session';
 import { useIsAdmin } from '@/features/announcements/hooks';
-import { Button, SheetModal, Card, Chip, EmptyState, Input, Screen, Text, useScreenPadding } from '@/components/ui';
+import { Button, Card, Chip, EmptyState, Input, Screen, Text, useScreenPadding } from '@/components/ui';
+import { SheetModal } from '@/components/sheet';
+import { ActionSheet } from '@/features/car/ActionSheet';
 import { radius, spacing, useTheme, type Colors } from '@/theme';
 import { issueCategoryLabels, issueStatusLabels, issueUrgencyLabels } from '@/lib/labels';
 import type { Issue, IssueCategory, IssueStatus, IssueUrgency } from '@/types/database';
@@ -56,6 +60,11 @@ export default function IssuesScreen() {
   const names = memberNameMap(members);
   const selected = data?.find((i) => i.id === selectedId) ?? null;
   const editing = data?.find((i) => i.id === editingId) ?? null;
+  const [quickId, setQuickId] = useState<string | null>(null);
+  const quick = data?.find((i) => i.id === quickId) ?? null;
+  const setStatus = useUpdateIssueStatus();
+  const listRef = useRef<FlatList<Issue>>(null);
+  useScrollToTop(listRef);
 
   return (
     <Screen style={pad}>
@@ -64,14 +73,15 @@ export default function IssuesScreen() {
         <Text variant="title">תקלות</Text>
         <Button title="+ דיווח" onPress={() => setReporting(true)} style={{ paddingVertical: 10 }} />
       </View>
-      <ScrollView horizontal showsHorizontalScrollIndicator={false}
+      <GHScrollView horizontal showsHorizontalScrollIndicator={false}
         style={{ flexGrow: 0, flexShrink: 0, marginHorizontal: -spacing.lg, marginBottom: spacing.md }}
         contentContainerStyle={{ gap: spacing.sm, paddingHorizontal: spacing.lg }}>
         {filters.map((f) => (
-          <Chip key={f} label={filterLabel(f)} selected={filter === f} onPress={() => { Haptics.selectionAsync().catch(() => {}); setFilter(f); }} />
+          <Chip key={f} label={filterLabel(f)} selected={filter === f} onPress={() => setFilter(f)} />
         ))}
-      </ScrollView>
+      </GHScrollView>
       <FlatList
+        ref={listRef}
         data={data ?? []}
         keyExtractor={(i) => i.id}
         refreshing={isRefetching}
@@ -82,7 +92,11 @@ export default function IssuesScreen() {
           const assignee = members.find((m) => m.user_id === i.assignee_id);
           return (
             <Animated.View entering={motion.entering} exiting={motion.exiting} layout={motion.layout}>
-              <Pressable onPress={() => { Haptics.selectionAsync().catch(() => {}); setSelectedId(i.id); }}>
+              <Pressable
+                onPress={() => { Haptics.selectionAsync().catch(() => {}); setSelectedId(i.id); }}
+                onLongPress={() => { Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium).catch(() => {}); setQuickId(i.id); }}
+                delayLongPress={350}
+                accessibilityHint="לחיצה ארוכה לשינוי סטטוס מהיר">
                 <Card style={[{ gap: spacing.sm }, i.urgency === 'urgent' && i.status !== 'closed' && { borderColor: colors.danger, borderWidth: 2 }, i.status === 'closed' && { opacity: 0.65 }]}>
                   <View style={{ flexDirection: 'row', gap: spacing.sm, alignItems: 'center' }}>
                     <Badge label={issueStatusLabels[i.status]} colors={statusColors(i.status, colors)} />
@@ -104,6 +118,21 @@ export default function IssuesScreen() {
           );
         }}
       />
+      {quick ? (
+        <ActionSheet
+          title={quick.title}
+          lines={[`סטטוס: ${issueStatusLabels[quick.status]}`]}
+          actions={[
+            ...statuses.filter((st) => st !== quick.status).map((st) => ({
+              label: `סמן כ"${issueStatusLabels[st]}"`,
+              icon: (st === 'closed' ? 'checkmark-circle-outline' : st === 'in_progress' ? 'build-outline' : 'alert-circle-outline') as 'build-outline',
+              onPress: () => { setStatus.mutate({ id: quick.id, status: st }); setQuickId(null); },
+            })),
+            { label: 'פתח פרטים', icon: 'open-outline', onPress: () => { setQuickId(null); setSelectedId(quick.id); } },
+          ]}
+          onClose={() => setQuickId(null)}
+        />
+      ) : null}
       <ReportModal visible={reporting} onClose={() => setReporting(false)} />
       <DetailModal issue={selected} onClose={() => setSelectedId(null)} onEdit={() => { setEditingId(selectedId); setSelectedId(null); }} />
       <EditModal issue={editing} onClose={() => setEditingId(null)} />
@@ -147,9 +176,8 @@ function ReportModal({ visible, onClose }: { visible: boolean; onClose: () => vo
   };
 
   return (
-    <SheetModal visible={visible} onClose={onClose}>
+    <SheetModal visible={visible} onClose={onClose} title="דיווח על תקלה">
         <ScrollView contentContainerStyle={{ padding: spacing.lg, gap: spacing.lg }} keyboardShouldPersistTaps="handled">
-          <Text variant="title">דיווח על תקלה</Text>
           <Input label="כותרת" value={title} onChangeText={setTitle} placeholder="מה התקלה?" />
           <Input label="תיאור" value={description} onChangeText={setDescription} multiline style={{ minHeight: 90, textAlignVertical: 'top' }} />
           <ChipRow label="קטגוריה" items={categories} labels={issueCategoryLabels} value={category} onChange={setCategory} />
@@ -193,7 +221,7 @@ function ChipRow<T extends string>({ label, items, labels, value, onChange }:
 
 function EditModal({ issue, onClose }: { issue: Issue | null; onClose: () => void }) {
   return (
-    <SheetModal visible={!!issue} onClose={onClose}>
+    <SheetModal visible={!!issue} onClose={onClose} title="עריכת תקלה">
         {issue ? <EditForm key={issue.id} issue={issue} onClose={onClose} /> : null}
       </SheetModal>
   );
@@ -211,7 +239,6 @@ function EditForm({ issue, onClose }: { issue: Issue; onClose: () => void }) {
   };
   return (
     <ScrollView contentContainerStyle={{ padding: spacing.lg, gap: spacing.lg }} keyboardShouldPersistTaps="handled">
-      <Text variant="title">עריכת תקלה</Text>
       <Input label="כותרת" value={form.title} onChangeText={(v) => setForm({ ...form, title: v })} />
       <Input label="תיאור" value={form.description} onChangeText={(v) => setForm({ ...form, description: v })} multiline style={{ minHeight: 90, textAlignVertical: 'top' }} />
       <ChipRow label="קטגוריה" items={categories} labels={issueCategoryLabels} value={form.category} onChange={(v) => setForm({ ...form, category: v })} />
@@ -253,7 +280,7 @@ function DetailModal({ issue, onClose, onEdit }: { issue: Issue | null; onClose:
   };
 
   return (
-    <SheetModal visible={!!issue} onClose={onClose}>
+    <SheetModal visible={!!issue} onClose={onClose} title="פרטי תקלה">
         {issue ? (
           <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={{ padding: spacing.lg, gap: spacing.lg }}>
             <View style={{ flexDirection: 'row', gap: spacing.sm }}>
@@ -282,7 +309,7 @@ function DetailModal({ issue, onClose, onEdit }: { issue: Issue | null; onClose:
               <View style={{ flexDirection: 'row', gap: spacing.sm }}>
                 {statuses.map((s) => (
                   <Chip key={s} label={issueStatusLabels[s]} selected={issue.status === s}
-                    onPress={() => { Haptics.selectionAsync().catch(() => {}); setStatus.mutate({ id: issue.id, status: s }); }} />
+                    onPress={() => setStatus.mutate({ id: issue.id, status: s })} />
                 ))}
               </View>
             </View>

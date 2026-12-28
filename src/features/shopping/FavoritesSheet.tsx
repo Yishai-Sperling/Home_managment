@@ -1,10 +1,11 @@
 import React, { useMemo, useState } from 'react';
-import { KeyboardAvoidingView, Pressable, ScrollView, View, useWindowDimensions } from 'react-native';
+import { Pressable, ScrollView, View, useWindowDimensions } from 'react-native';
 import { Alert } from '@/lib/alert';
 import { Ionicons } from '@expo/vector-icons';
 import { Button, Chip, Input, Text } from '@/components/ui';
 import { shoppingCategoryLabels } from '@/lib/labels';
 import { radius, spacing, useTheme } from '@/theme';
+import { OverlaySheet } from '@/components/sheet';
 import type { ShoppingCategory, ShoppingFavorite } from '@/types/database';
 import type { FavoritePatch } from './hooks';
 import { findFavorite, sortFavorites } from './helpers';
@@ -58,54 +59,45 @@ export function FavoritesSheet({ favorites, initialEditId, error, onClose, onAdd
   const shownError = localError ?? error ?? null;
 
   return (
-    <View style={{ position: 'absolute', top: 0, bottom: 0, left: 0, right: 0, justifyContent: 'flex-end', zIndex: 50 }}>
-      <Pressable onPress={onClose} accessibilityLabel="סגור" style={{ position: 'absolute', top: 0, bottom: 0, left: 0, right: 0, backgroundColor: 'rgba(0,0,0,0.4)' }} />
-      <KeyboardAvoidingView behavior="padding">
-        <View style={{
-          backgroundColor: colors.surface, borderTopLeftRadius: radius.lg, borderTopRightRadius: radius.lg,
-          padding: spacing.lg, gap: spacing.md, paddingBottom: spacing.xl, maxHeight: windowHeight * 0.9,
-        }}>
-          <Text variant="heading">ניהול קניות קבועות</Text>
-          <ScrollView style={{ flexGrow: 0, flexShrink: 0, maxHeight: 220 }} nestedScrollEnabled keyboardShouldPersistTaps="handled" contentContainerStyle={{ gap: spacing.sm }}>
-            {sorted.length === 0 ? (
-              <Text muted>אין עדיין פריטים קבועים. הוסיפו למטה.</Text>
-            ) : sorted.map((f) => (
-              <View key={f.id} style={{
-                flexDirection: 'row', alignItems: 'center', gap: spacing.sm, padding: spacing.sm,
-                borderRadius: radius.md, borderWidth: 1,
-                borderColor: editingId === f.id ? colors.primary : colors.border,
-              }}>
-                <Pressable onPress={() => startEdit(f)} accessibilityRole="button" accessibilityLabel={`עריכת ${f.name}`} style={{ flex: 1, gap: 2 }}>
-                  <Text variant="body" style={{ fontWeight: '600' }}>{f.name}</Text>
-                  <Text variant="small" muted>
-                    {shoppingCategoryLabels[f.category]}{f.quantity ? ` · ${f.quantity}` : ''}
-                  </Text>
-                </Pressable>
-                <Pressable onPress={() => startEdit(f)} hitSlop={8} accessibilityLabel="ערוך" style={{ padding: spacing.xs }}>
-                  <Ionicons name="create-outline" size={20} color={colors.primary} />
-                </Pressable>
-                <Pressable onPress={() => confirmDelete(f)} hitSlop={8} accessibilityLabel="מחק" style={{ padding: spacing.xs }}>
-                  <Ionicons name="trash-outline" size={20} color={colors.danger} />
-                </Pressable>
-              </View>
-            ))}
-          </ScrollView>
-          <Text variant="label" muted>{editingId ? 'עריכת פריט קבוע' : 'הוספת פריט קבוע'}</Text>
-          <Input placeholder="שם" value={name} onChangeText={(t) => { setName(t); setLocalError(null); }} onSubmitEditing={save} returnKeyType="done" />
-          <Input placeholder="כמות (אופציונלי)" value={quantity} onChangeText={setQuantity} onSubmitEditing={save} />
-          <ScrollView horizontal showsHorizontalScrollIndicator={false} keyboardShouldPersistTaps="handled" style={{ flexGrow: 0, flexShrink: 0 }} contentContainerStyle={{ gap: spacing.sm }}>
-            {categories.map((c) => (
-              <Chip key={c} label={shoppingCategoryLabels[c]} selected={category === c} onPress={() => setCategory(c)} />
-            ))}
-          </ScrollView>
-          {shownError ? <Text variant="small" style={{ color: colors.danger }}>{shownError}</Text> : null}
-          <View style={{ flexDirection: 'row', gap: spacing.sm }}>
-            <Button title={editingId ? 'שמור' : 'הוסף'} onPress={save} disabled={!name.trim()} style={{ flex: 1 }} />
-            {editingId ? <Button title="בטל עריכה" variant="secondary" onPress={reset} style={{ flex: 1 }} /> : null}
-            <Button title="סגור" variant="secondary" onPress={onClose} style={{ flex: 1 }} />
+    <OverlaySheet title={'ניהול קניות קבועות'} onClose={onClose} maxHeight={windowHeight * 0.9}>
+      <ScrollView style={{ flexGrow: 0, flexShrink: 0, maxHeight: 220 }} nestedScrollEnabled keyboardShouldPersistTaps="handled" contentContainerStyle={{ gap: spacing.sm }}>
+        {sorted.length === 0 ? (
+          <Text muted>אין עדיין פריטים קבועים. הוסיפו למטה.</Text>
+        ) : sorted.map((f) => (
+          <View key={f.id} style={{
+            flexDirection: 'row', alignItems: 'center', gap: spacing.sm, padding: spacing.sm,
+            borderRadius: radius.md, borderWidth: 1,
+            borderColor: editingId === f.id ? colors.primary : colors.border,
+          }}>
+            <Pressable onPress={() => startEdit(f)} accessibilityRole="button" accessibilityLabel={`עריכת ${f.name}`} style={{ flex: 1, gap: 2 }}>
+              <Text variant="body" style={{ fontWeight: '600' }}>{f.name}</Text>
+              <Text variant="small" muted>
+                {shoppingCategoryLabels[f.category]}{f.quantity ? ` · ${f.quantity}` : ''}
+              </Text>
+            </Pressable>
+            <Pressable onPress={() => startEdit(f)} hitSlop={8} accessibilityLabel="ערוך" style={{ padding: spacing.xs }}>
+              <Ionicons name="create-outline" size={20} color={colors.primary} />
+            </Pressable>
+            <Pressable onPress={() => confirmDelete(f)} hitSlop={8} accessibilityLabel="מחק" style={{ padding: spacing.xs }}>
+              <Ionicons name="trash-outline" size={20} color={colors.danger} />
+            </Pressable>
           </View>
-        </View>
-      </KeyboardAvoidingView>
-    </View>
+        ))}
+      </ScrollView>
+      <Text variant="label" muted>{editingId ? 'עריכת פריט קבוע' : 'הוספת פריט קבוע'}</Text>
+      <Input placeholder="שם" value={name} onChangeText={(t) => { setName(t); setLocalError(null); }} onSubmitEditing={save} returnKeyType="done" />
+      <Input placeholder="כמות (אופציונלי)" value={quantity} onChangeText={setQuantity} onSubmitEditing={save} />
+      <ScrollView horizontal showsHorizontalScrollIndicator={false} keyboardShouldPersistTaps="handled" style={{ flexGrow: 0, flexShrink: 0 }} contentContainerStyle={{ gap: spacing.sm }}>
+        {categories.map((c) => (
+          <Chip key={c} label={shoppingCategoryLabels[c]} selected={category === c} onPress={() => setCategory(c)} />
+        ))}
+      </ScrollView>
+      {shownError ? <Text variant="small" style={{ color: colors.danger }}>{shownError}</Text> : null}
+      <View style={{ flexDirection: 'row', gap: spacing.sm }}>
+        <Button title={editingId ? 'שמור' : 'הוסף'} onPress={save} disabled={!name.trim()} style={{ flex: 1 }} />
+        {editingId ? <Button title="בטל עריכה" variant="secondary" onPress={reset} style={{ flex: 1 }} /> : null}
+        <Button title="סגור" variant="secondary" onPress={onClose} style={{ flex: 1 }} />
+      </View>
+    </OverlaySheet>
   );
 }

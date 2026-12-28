@@ -1,6 +1,6 @@
 import React from 'react';
 import {
-  ActivityIndicator, KeyboardAvoidingView, Modal, Platform, Pressable, StyleSheet, Text as RNText, TextInput, View,
+  ActivityIndicator, Platform, Pressable, StyleSheet, Text as RNText, TextInput, View,
   type PressableProps, type SwitchProps, type TextInputProps, type TextProps, type ViewProps, type ViewStyle,
 } from 'react-native';
 import * as Haptics from 'expo-haptics';
@@ -80,7 +80,7 @@ export function Input({ label, style, ...p }: TextInputProps & { label?: string 
 export function Chip({ label, selected, onPress }: { label: string; selected?: boolean; onPress?: () => void }) {
   const { colors } = useTheme();
   return (
-    <Pressable onPress={onPress} accessibilityRole="button" accessibilityState={{ selected: !!selected }} style={{ backgroundColor: selected ? colors.ink : colors.surfaceAlt, borderRadius: radius.pill, paddingHorizontal: spacing.lg, paddingVertical: 8, minHeight: 36, justifyContent: 'center' }}>
+    <Pressable onPress={onPress ? () => { Haptics.selectionAsync().catch(() => {}); onPress(); } : undefined} accessibilityRole="button" accessibilityState={{ selected: !!selected }} style={{ backgroundColor: selected ? colors.ink : colors.surfaceAlt, borderRadius: radius.pill, paddingHorizontal: spacing.lg, paddingVertical: 8, minHeight: 36, justifyContent: 'center' }}>
       <RNText maxFontSizeMultiplier={MAX_FONT_SCALE} style={withFont({ color: selected ? colors.inkText : colors.text, fontWeight: '600', fontSize: 14 })}>{label}</RNText>
     </Pressable>
   );
@@ -92,24 +92,6 @@ export function EmptyState({ title, hint }: { title: string; hint?: string }) {
       <Text variant="heading" style={{ textAlign: 'center' }}>{title}</Text>
       {hint ? <Text muted style={{ textAlign: 'center' }}>{hint}</Text> : null}
     </View>
-  );
-}
-
-/**
- * מסך טופס/פרטים שנפתח מלמטה (דיווח תקלה, מודעה חדשה וכו').
- * ב-Android (וגם באתר כשהוא מותקן במסך הבית) המסך נפרש מתחת לשורת המצב, ולכן מוסיפים ריווח
- * בגובה האזור הבטוח כדי שהכותרת לא תיחתך. ב-iOS המסך הנפתח כבר יושב מתחת לשורת המצב.
- */
-export function SheetModal({ visible, onClose, children }: { visible: boolean; onClose: () => void; children?: React.ReactNode }) {
-  const { colors } = useTheme();
-  const { top, bottom } = useSafeAreaInsets();
-  const padTop = Platform.OS === 'ios' ? 0 : top + spacing.sm;
-  return (
-    <Modal visible={visible} animationType="slide" presentationStyle="pageSheet" onRequestClose={onClose}>
-      <KeyboardAvoidingView behavior="padding" style={{ flex: 1, backgroundColor: colors.bg, paddingTop: padTop, paddingBottom: Platform.OS === 'ios' ? 0 : bottom }}>
-        {children}
-      </KeyboardAvoidingView>
-    </Modal>
   );
 }
 

@@ -1,6 +1,8 @@
 import React, { useEffect } from 'react';
 import { Platform, View } from 'react-native';
 import { Tabs } from 'expo-router';
+import * as Haptics from 'expo-haptics';
+import { SwipeTabs } from '@/components/gestures';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
 import Animated, { useAnimatedStyle, useSharedValue, withSpring, withTiming } from 'react-native-reanimated';
@@ -38,7 +40,19 @@ export default function TabsLayout() {
   const { bottom } = useSafeAreaInsets();
   const webBar = Platform.OS === 'web' ? { height: WEB_BAR_HEIGHT + bottom } : null;
   return (
-    <Tabs screenOptions={{
+    <Tabs
+      // החלקה ימינה/שמאלה בין הלשוניות
+      screenLayout={({ children, route, navigation }) => {
+        const index = tabs.findIndex((t) => t.name === route.name);
+        if (index < 0) return children;
+        return (
+          <SwipeTabs index={index} count={tabs.length} onGo={(i) => navigation.navigate(tabs[i].name as never)}>
+            {children}
+          </SwipeTabs>
+        );
+      }}
+      screenListeners={{ tabPress: () => { Haptics.selectionAsync().catch(() => {}); } }}
+      screenOptions={{
       headerShown: false, tabBarAllowFontScaling: false,
       tabBarActiveTintColor: colors.ink, tabBarInactiveTintColor: colors.textMuted,
       tabBarLabelStyle: { fontFamily: familyFor(500), fontWeight: 'normal' },

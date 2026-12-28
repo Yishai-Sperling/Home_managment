@@ -12,6 +12,11 @@ import { gateState } from '@/features/house/gate';
 import { useHouses } from '@/features/house/hooks';
 import { useAfterStartup } from '@/lib/useAfterStartup';
 import { useWidgetSync } from '@/features/widgets/useWidgetSync';
+import { SwipeBack } from '@/components/gestures';
+import { goBack } from '@/lib/goBack';
+
+/** מסכים פנימיים שאפשר לחזור מהם בהחלקה מהקצה הימני. */
+const SWIPE_BACK = new Set(['settings', 'info', 'widgets', 'diagnostics']);
 
 /**
  * שער הניווט: אין session → (auth); יש session אך אין בית נוכחי → onboarding; אחרת → (tabs).
@@ -55,7 +60,9 @@ export function RootGate() {
   const hasHouse = gate === 'ready';
 
   return (
-    <Stack screenOptions={{ headerShown: false, contentStyle: { backgroundColor: colors.bg } }}>
+    <Stack
+      screenOptions={{ headerShown: false, contentStyle: { backgroundColor: colors.bg } }}
+      screenLayout={({ children, route }) => (SWIPE_BACK.has(route.name) ? <SwipeBack onBack={goBack}>{children}</SwipeBack> : children)}>
       <Stack.Protected guard={!signedIn}>
         <Stack.Screen name="(auth)" />
       </Stack.Protected>

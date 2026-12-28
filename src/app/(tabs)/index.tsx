@@ -1,6 +1,6 @@
-import React from 'react';
-import { Pressable, RefreshControl, ScrollView, View } from 'react-native';
-import { router } from 'expo-router';
+import React, { useRef } from 'react';
+import { Pressable, RefreshControl, ScrollView, View, type ScrollViewInstance } from 'react-native';
+import { router, useScrollToTop } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
 import { useQueryClient } from '@tanstack/react-query';
 import { Card, Screen, Text, useScreenPadding } from '@/components/ui';
@@ -78,6 +78,8 @@ export default function DashboardScreen() {
     names, 6,
   );
 
+  const scrollRef = useRef<ScrollViewInstance>(null);
+  useScrollToTop(scrollRef as unknown as Parameters<typeof useScrollToTop>[0]);
   const refreshing = shopping.isRefetching || reservations.isRefetching || announcements.isRefetching || issues.isRefetching;
   const refresh = () => {
     // מודדים מיקום מחדש (ברקע) ורק אז מרעננים את מי בבית, כדי שהסטטוס שלי יהיה עדכני
@@ -89,6 +91,7 @@ export default function DashboardScreen() {
     <Screen style={pad}>
       <HouseHeader />
       <ScrollView
+        ref={scrollRef}
         contentContainerStyle={{ gap: spacing.lg, paddingBottom: spacing.xxl * 2 }}
         refreshControl={<RefreshControl refreshing={refreshing} onRefresh={refresh} />}>
         <Text variant="title">{firstName ? `שלום, ${firstName}` : 'שלום'}</Text>

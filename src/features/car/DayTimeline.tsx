@@ -1,5 +1,5 @@
 import React, { useEffect, useRef, useSyncExternalStore } from 'react';
-import { Pressable, ScrollView, View, type ScrollViewInstance } from 'react-native';
+import { Pressable, RefreshControl, ScrollView, View, type ScrollViewInstance } from 'react-native';
 import Animated from 'react-native-reanimated';
 import { avatarColor, avatarColorsVersion, readableTextColor, subscribeAvatarColors } from '@/lib/avatarUtils';
 import { useListMotion } from '@/theme/motion';
@@ -26,10 +26,13 @@ interface Props {
   scrollSignal: number;
   onSlotPress: (at: Date) => void;
   onBlockPress: (r: CarReservation) => void;
+  /** משיכה למטה לרענון */
+  refreshing?: boolean;
+  onRefresh?: () => void;
 }
 
 /** לוח יום: ציר שעות אנכי, בלוק בצבע של כל דייר לכל שריון, וקו כתום של "עכשיו" שמתעדכן עם `now`. */
-export function DayTimeline({ day, now, reservations, draft, uid, nameOf, scrollSignal, onSlotPress, onBlockPress }: Props) {
+export function DayTimeline({ day, now, reservations, draft, uid, nameOf, scrollSignal, onSlotPress, onBlockPress, refreshing, onRefresh }: Props) {
   const { colors } = useTheme();
   const motion = useListMotion(true);
   useSyncExternalStore(subscribeAvatarColors, avatarColorsVersion); // צבעי הדיירים מתעדכנים כשרשימת הדיירים נטענת
@@ -50,7 +53,8 @@ export function DayTimeline({ day, now, reservations, draft, uid, nameOf, scroll
   const total = (DAY_MINUTES / 60) * HOUR_HEIGHT;
 
   return (
-    <ScrollView ref={scroll} showsVerticalScrollIndicator={false} contentContainerStyle={{ paddingBottom: 96 }}>
+    <ScrollView ref={scroll} showsVerticalScrollIndicator={false} contentContainerStyle={{ paddingBottom: 96 }}
+      refreshControl={onRefresh ? <RefreshControl refreshing={!!refreshing} onRefresh={onRefresh} /> : undefined}>
       <View style={{ height: total }}>
         {Array.from({ length: 24 }, (_, h) => (
           <View key={h} pointerEvents="none" style={{ position: 'absolute', top: h * HOUR_HEIGHT, start: 0, end: 0, height: HOUR_HEIGHT }}>

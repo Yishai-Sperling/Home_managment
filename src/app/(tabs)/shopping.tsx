@@ -1,8 +1,11 @@
 import { HouseHeader } from '@/features/house';
 import React, { useEffect, useMemo, useRef, useState } from 'react';
-import { FlatList, Pressable, ScrollView, View } from 'react-native';
+import { FlatList, Pressable, View } from 'react-native';
 import { Alert } from '@/lib/alert';
-import Animated, { useAnimatedStyle, useSharedValue, withTiming } from 'react-native-reanimated';
+import Animated, { Extrapolation, interpolate, ReduceMotion, useAnimatedStyle, useSharedValue, withSpring, withTiming } from 'react-native-reanimated';
+import { GestureDetector, ScrollView as GHScrollView, usePanGesture } from 'react-native-gesture-handler';
+import { scheduleOnRN } from 'react-native-worklets';
+import { useScrollToTop } from 'expo-router';
 import { popScale, useListMotion, type ListMotion } from '@/theme/motion';
 import { uuid } from '@/lib/uuid';
 import * as Haptics from 'expo-haptics';
@@ -83,46 +86,92 @@ function ItemRow({ item, motion, adderName, isFavorite, onToggle, onEdit, onDele
       { text: 'מחק', style: 'destructive', onPress: onDelete },
     ]);
   };
+  // החלקה על הפריט: שמאלה = נקנה (או החזרה לרשימה), ימינה = מחיקה (עם אותו אישור כמו בפח).
+  const x = useSharedValue(0);
+  const rowW = useSharedValue(320);
+  const armed = useSharedValue(0);
+  const tick = () => { Haptics.selectionAsync().catch(() => {}); };
+  const swipe = usePanGesture({
+    activeOffsetX: [-14, 14],
+    failOffsetY: [-10, 10],
+    onUpdate: (e) => {
+      'worklet';
+      x.set(e.translationX);
+      const th = Math.min(110, rowW.get() * 0.3);
+      const a = e.translationX <= -th ? -1 : e.translationX >= th ? 1 : 0;
+      if (a !== armed.get()) { armed.set(a); if (a !== 0) scheduleOnRN(tick); }
+    },
+    onDeactivate: (e) => {
+      'worklet';
+      const th = Math.min(110, rowW.get() * 0.3);
+      const t = e.translationX;
+      if (t <= -th || (e.velocityX < -900 && t < -30)) scheduleOnRN(onToggle);
+      else if (t >= th || (e.velocityX > 900 && t > 30)) scheduleOnRN(confirmDelete);
+      armed.set(0);
+      x.set(withSpring(0, { duration: 300, dampingRatio: 0.85, velocity: e.velocityX, reduceMotion: ReduceMotion.System }));
+    },
+  });
+  const rowStyle = useAnimatedStyle(() => ({ transform: [{ translateX: x.get() }] }));
+  const doneBg = useAnimatedStyle(() => ({ opacity: interpolate(x.get(), [-24, -4], [1, 0], Extrapolation.CLAMP) }));
+  const delBg = useAnimatedStyle(() => ({ opacity: interpolate(x.get(), [4, 24], [0, 1], Extrapolation.CLAMP) }));
+  const fill = { position: 'absolute', top: 0, bottom: 0, left: 0, right: 0, borderRadius: radius.lg, justifyContent: 'center', paddingHorizontal: spacing.lg } as const;
+
   return (
     <Animated.View entering={motion.entering} exiting={motion.exiting} layout={motion.layout}>
-      <View style={{
-        flexDirection: 'row', alignItems: 'center', gap: spacing.md, backgroundColor: colors.surface,
-        borderRadius: radius.lg, padding: spacing.md, borderWidth: 1, borderColor: colors.border,
-        opacity: bought ? 0.75 : 1,
-      }}>
-        <Pressable onPress={onToggle} hitSlop={8} accessibilityRole="checkbox" accessibilityLabel={item.name} accessibilityState={{ checked: bought }}>
-          <Animated.View style={[{
-            width: 28, height: 28, borderRadius: 14, borderWidth: 2, alignItems: 'center', justifyContent: 'center',
-            borderColor: bought ? colors.ink : colors.borderStrong, backgroundColor: bought ? colors.ink : 'transparent',
-          }, popStyle]}>
-            {bought ? <Ionicons name="checkmark" size={18} color={colors.inkText} /> : null}
-          </Animated.View>
-        </Pressable>
-        <Pressable onPress={onEdit} onLongPress={confirmDelete} accessibilityRole="button" accessibilityLabel={`עריכת ${item.name}`} style={{ flex: 1, gap: 2 }}>
-          <View style={{ alignSelf: 'flex-start', maxWidth: '100%' }}>
-            <Text variant="body" style={{ fontWeight: '600', color: bought ? colors.textMuted : colors.text }}>{item.name}</Text>
-            <Animated.View pointerEvents="none" style={[{ position: 'absolute', start: -2, end: -2, top: '52%', height: 2, borderRadius: 1, backgroundColor: colors.primary, transformOrigin: 'right' } as object, strikeStyle]} />
-          </View>
+      <View onLayout={(e) => rowW.set(e.nativeEvent.layout.width)}>
+        <Animated.View pointerEvents="none" style={[fill, { backgroundColor: colors.ink, alignItems: 'flex-start' }, doneBg]}>
           <View style={{ flexDirection: 'row', alignItems: 'center', gap: spacing.xs }}>
-            <Ionicons name={categoryIcon[item.category]} size={14} color={colors.textMuted} />
-            <Text variant="small" muted>
-              {shoppingCategoryLabels[item.category]}{item.quantity ? ` · ${item.quantity}` : ''}
-            </Text>
+            <Ionicons name={bought ? 'arrow-undo' : 'checkmark'} size={20} color={colors.inkText} />
+            <Text variant="label" style={{ color: colors.inkText }}>{bought ? 'החזר לרשימה' : 'נקנה'}</Text>
           </View>
-        </Pressable>
-        <Avatar name={adderName} id={item.added_by || item.id} size={24} />
-        <Pressable
-          onPress={onToggleFavorite}
-          hitSlop={10}
-          accessibilityRole="button"
-          accessibilityLabel={isFavorite ? 'הסר מהקבועים' : 'הוסף לקבועים'}
-          accessibilityState={{ selected: isFavorite }}
-          style={{ padding: spacing.xs }}>
-          <Ionicons name={isFavorite ? 'star' : 'star-outline'} size={20} color={isFavorite ? colors.warning : colors.textMuted} />
-        </Pressable>
-        <Pressable onPress={confirmDelete} hitSlop={10} accessibilityLabel="מחק" style={{ padding: spacing.xs }}>
-          <Ionicons name="trash-outline" size={20} color={colors.danger} />
-        </Pressable>
+        </Animated.View>
+        <Animated.View pointerEvents="none" style={[fill, { backgroundColor: colors.danger, alignItems: 'flex-end' }, delBg]}>
+          <View style={{ flexDirection: 'row', alignItems: 'center', gap: spacing.xs }}>
+            <Ionicons name="trash-outline" size={20} color="#fff" />
+            <Text variant="label" style={{ color: '#fff' }}>מחיקה</Text>
+          </View>
+        </Animated.View>
+        <GestureDetector gesture={swipe} touchAction="pan-y">
+          <Animated.View collapsable={false} style={[{
+            backgroundColor: colors.surface, borderRadius: radius.lg, padding: spacing.md, borderWidth: 1, borderColor: colors.border,
+          }, rowStyle]}>
+            <View style={{ flexDirection: 'row', alignItems: 'center', gap: spacing.md, opacity: bought ? 0.75 : 1 }}>
+            <Pressable onPress={onToggle} hitSlop={8} accessibilityRole="checkbox" accessibilityLabel={item.name} accessibilityState={{ checked: bought }}>
+              <Animated.View style={[{
+                width: 28, height: 28, borderRadius: 14, borderWidth: 2, alignItems: 'center', justifyContent: 'center',
+                borderColor: bought ? colors.ink : colors.borderStrong, backgroundColor: bought ? colors.ink : 'transparent',
+              }, popStyle]}>
+                {bought ? <Ionicons name="checkmark" size={18} color={colors.inkText} /> : null}
+              </Animated.View>
+            </Pressable>
+            <Pressable onPress={onEdit} onLongPress={confirmDelete} accessibilityRole="button" accessibilityLabel={`עריכת ${item.name}`} style={{ flex: 1, gap: 2 }}>
+              <View style={{ alignSelf: 'flex-start', maxWidth: '100%' }}>
+                <Text variant="body" style={{ fontWeight: '600', color: bought ? colors.textMuted : colors.text }}>{item.name}</Text>
+                <Animated.View pointerEvents="none" style={[{ position: 'absolute', start: -2, end: -2, top: '52%', height: 2, borderRadius: 1, backgroundColor: colors.primary, transformOrigin: 'right' } as object, strikeStyle]} />
+              </View>
+              <View style={{ flexDirection: 'row', alignItems: 'center', gap: spacing.xs }}>
+                <Ionicons name={categoryIcon[item.category]} size={14} color={colors.textMuted} />
+                <Text variant="small" muted>
+                  {shoppingCategoryLabels[item.category]}{item.quantity ? ` · ${item.quantity}` : ''}
+                </Text>
+              </View>
+            </Pressable>
+            <Avatar name={adderName} id={item.added_by || item.id} size={24} />
+            <Pressable
+              onPress={onToggleFavorite}
+              hitSlop={10}
+              accessibilityRole="button"
+              accessibilityLabel={isFavorite ? 'הסר מהקבועים' : 'הוסף לקבועים'}
+              accessibilityState={{ selected: isFavorite }}
+              style={{ padding: spacing.xs }}>
+              <Ionicons name={isFavorite ? 'star' : 'star-outline'} size={20} color={isFavorite ? colors.warning : colors.textMuted} />
+            </Pressable>
+            <Pressable onPress={confirmDelete} hitSlop={10} accessibilityLabel="מחק" style={{ padding: spacing.xs }}>
+              <Ionicons name="trash-outline" size={20} color={colors.danger} />
+            </Pressable>
+            </View>
+          </Animated.View>
+        </GestureDetector>
       </View>
     </Animated.View>
   );
@@ -186,6 +235,8 @@ export default function ShoppingScreen() {
       { onError: (e) => { onFavError(e); if (isDuplicateError(e)) Alert.alert('קבועים', DUP_FAVORITE_MSG); } },
     );
   };
+  const listRef = useRef<FlatList<ShoppingRow>>(null);
+  useScrollToTop(listRef);
   const suggestions = useMemo(() => suggestNames(history ?? [], name), [history, name]);
   const rows: ShoppingRow[] = useMemo(
     () => (filter === 'bought' ? flatRows(items ?? []) : groupByCategory(items ?? [])),
@@ -213,6 +264,7 @@ export default function ShoppingScreen() {
       <HouseHeader />
       <Text variant="title" style={{ marginBottom: spacing.md }}>קניות</Text>
       <FlatList
+        ref={listRef}
         data={rows}
         keyExtractor={(r) => r.key}
         keyboardShouldPersistTaps="handled"
@@ -224,25 +276,25 @@ export default function ShoppingScreen() {
             <Card style={{ gap: spacing.md }}>
               <Input placeholder="מה צריך לקנות?" value={name} onChangeText={setName} onSubmitEditing={submit} returnKeyType="done" />
               {suggestions.length ? (
-                <ScrollView horizontal showsHorizontalScrollIndicator={false} keyboardShouldPersistTaps="handled" contentContainerStyle={{ gap: spacing.sm }}>
+                <GHScrollView horizontal showsHorizontalScrollIndicator={false} keyboardShouldPersistTaps="handled" contentContainerStyle={{ gap: spacing.sm }}>
                   {suggestions.map((sg) => (
                     <Chip key={sg.name} label={sg.name} onPress={() => { setName(sg.name); setCategory(sg.category); }} />
                   ))}
-                </ScrollView>
+                </GHScrollView>
               ) : null}
               <Input placeholder="כמות (אופציונלי)" value={quantity} onChangeText={setQuantity} onSubmitEditing={submit} />
-              <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: spacing.sm }}>
+              <GHScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: spacing.sm }}>
                 {categories.map((c) => (
                   <Chip key={c} label={shoppingCategoryLabels[c]} selected={category === c} onPress={() => setCategory(c)} />
                 ))}
-              </ScrollView>
+              </GHScrollView>
               <Button title="הוסף לרשימה" onPress={submit} disabled={!name.trim() || !houseId} />
               {add.isError ? <Text variant="small" style={{ color: colors.danger }}>ההוספה נכשלה, נסו שוב</Text> : null}
             </Card>
             <View style={{ gap: spacing.xs }}>
               <View style={{ flexDirection: 'row', alignItems: 'center', gap: spacing.sm }}>
                 <Text variant="label" muted>קבועים</Text>
-                <ScrollView horizontal showsHorizontalScrollIndicator={false} keyboardShouldPersistTaps="handled" style={{ flex: 1 }} contentContainerStyle={{ gap: spacing.sm, alignItems: 'center' }}>
+                <GHScrollView horizontal showsHorizontalScrollIndicator={false} keyboardShouldPersistTaps="handled" style={{ flex: 1 }} contentContainerStyle={{ gap: spacing.sm, alignItems: 'center' }}>
                   {favorites.length === 0 ? <Text variant="small" muted>סמנו כוכב ליד פריט כדי להוסיף אותו לקבועים</Text> : null}
                   {favorites.map((f) => (
                     <FavoriteChip
@@ -253,7 +305,7 @@ export default function ShoppingScreen() {
                       onLongPress={() => { Haptics.selectionAsync().catch(() => {}); openManage(f.id); }}
                     />
                   ))}
-                </ScrollView>
+                </GHScrollView>
                 <Pressable onPress={() => openManage(null)} accessibilityRole="button" accessibilityLabel="ניהול קבועים" hitSlop={8}
                   style={{ paddingHorizontal: spacing.sm, paddingVertical: 6 }}>
                   <Text variant="small" style={{ fontWeight: '600', color: colors.primary }}>ניהול</Text>

@@ -3,6 +3,8 @@ import { KeyboardAvoidingView, Pressable, ScrollView, Switch, View } from 'react
 import Animated, { FadeIn, FadeOut, SlideInDown, SlideOutDown } from 'react-native-reanimated';
 import { Ionicons } from '@expo/vector-icons';
 import * as Haptics from 'expo-haptics';
+import { SheetHeader, useBackClose, useSheetDrag } from '@/components/sheet';
+import { useBlockTabSwipe } from '@/components/gestures';
 import { Button, Chip, Input, Text, switchColors } from '@/components/ui';
 import { radius, spacing, useTheme } from '@/theme';
 import { DAY_LETTERS, DEFAULT_DAYS, toggleDay } from './recurrence';
@@ -58,6 +60,9 @@ const TITLES: Record<SheetMode, string> = { create: 'שריון רכב', editOne
 export function BookingSheet({ mode, now, start, end, conflict, pending, error, initial, onChange, onRecurringChange, onClose, onSubmit }: Props) {
   const { colors } = useTheme();
   const { prompt, sheet } = useDateTimePrompt();
+  const { gesture, sheetStyle, backdropStyle } = useSheetDrag(onClose);
+  useBackClose(onClose);
+  useBlockTabSwipe();
   const [purpose, setPurpose] = useState(initial?.purpose ?? '');
   const [notes, setNotes] = useState(initial?.notes ?? '');
   const [recurring, setRecurring] = useState(mode === 'editSeries');
@@ -107,17 +112,17 @@ export function BookingSheet({ mode, now, start, end, conflict, pending, error, 
 
   return (
     <>
-      <Animated.View entering={FadeIn.duration(150)} exiting={FadeOut.duration(120)} style={{ position: 'absolute', top: 0, bottom: 0, start: 0, end: 0, backgroundColor: 'rgba(0,0,0,0.35)' }}>
-        <Pressable style={{ flex: 1 }} onPress={onClose} accessibilityLabel="סגירה" />
+      <Animated.View entering={FadeIn.duration(150)} exiting={FadeOut.duration(120)} style={{ position: 'absolute', top: 0, bottom: 0, start: 0, end: 0 }}>
+        <Animated.View style={[{ flex: 1, backgroundColor: 'rgba(0,0,0,0.35)' }, backdropStyle]}>
+          <Pressable style={{ flex: 1 }} onPress={onClose} accessibilityLabel="סגירה" />
+        </Animated.View>
       </Animated.View>
       {/* הגיליון ממלא לכל היותר 92% מגובה המסך וגולל בפנים, כדי שהכותרת וה-X לא ייחתכו במסכים נמוכים או בדפדפן */}
       <KeyboardAvoidingView behavior="padding" pointerEvents="box-none" style={{ position: 'absolute', top: 0, bottom: 0, start: 0, end: 0, justifyContent: 'flex-end' }}>
-        <Animated.View entering={SlideInDown.duration(220)} exiting={SlideOutDown.duration(180)} style={{ backgroundColor: colors.surface, borderTopLeftRadius: radius.lg * 1.4, borderTopRightRadius: radius.lg * 1.4, maxHeight: '92%', flexShrink: 1 }}>
-          <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={{ padding: spacing.lg, gap: spacing.lg }}>
-            <View style={{ flexDirection: 'row', alignItems: 'center' }}>
-              <Text variant="heading" style={{ flex: 1 }}>{TITLES[mode]}</Text>
-              <Pressable onPress={onClose} hitSlop={10}><Ionicons name="close" size={24} color={colors.textMuted} /></Pressable>
-            </View>
+        <Animated.View entering={SlideInDown.duration(220)} exiting={SlideOutDown.duration(180)} style={{ maxHeight: '92%', flexShrink: 1 }}>
+        <Animated.View style={[{ backgroundColor: colors.surface, borderTopLeftRadius: radius.lg * 1.4, borderTopRightRadius: radius.lg * 1.4, flexShrink: 1 }, sheetStyle]}>
+          <SheetHeader title={TITLES[mode]} onClose={onClose} gesture={gesture} style={{ paddingHorizontal: spacing.lg }} />
+          <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={{ padding: spacing.lg, paddingTop: spacing.sm, gap: spacing.lg }}>
 
             {mode === 'create' ? (
               <View style={{ flexDirection: 'row', alignItems: 'center', gap: spacing.md }}>
@@ -190,6 +195,7 @@ export function BookingSheet({ mode, now, start, end, conflict, pending, error, 
               onPress={() => onSubmit({ purpose, notes, recurring: series ? { days, endsOn } : undefined })}
             />
           </ScrollView>
+        </Animated.View>
         </Animated.View>
       </KeyboardAvoidingView>
       {sheet}

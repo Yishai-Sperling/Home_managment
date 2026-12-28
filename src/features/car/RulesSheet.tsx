@@ -4,6 +4,8 @@ import Animated, { FadeIn, FadeOut, SlideInDown, SlideOutDown } from 'react-nati
 import { Ionicons } from '@expo/vector-icons';
 import { Avatar } from '@/components/Avatar';
 import { EmptyState, Text } from '@/components/ui';
+import { SheetHeader, useBackClose, useSheetDrag } from '@/components/sheet';
+import { useBlockTabSwipe } from '@/components/gestures';
 import { radius, spacing, useTheme } from '@/theme';
 import type { CarRecurringRule } from '@/types/database';
 import { parseISODate, summarizeRule } from './recurrence';
@@ -22,18 +24,21 @@ interface Props {
 /** רשימת הסדרות החוזרות של הבית (overlay). עריכה ומחיקה לבעלים או למנהל. */
 export function RulesSheet({ rules, loading, uid, isAdmin, nameOf, onEdit, onDelete, onClose }: Props) {
   const { colors } = useTheme();
+  const { gesture, sheetStyle, backdropStyle } = useSheetDrag(onClose);
+  useBackClose(onClose);
+  useBlockTabSwipe();
   return (
     <>
-      <Animated.View entering={FadeIn.duration(150)} exiting={FadeOut.duration(120)} style={{ position: 'absolute', top: 0, bottom: 0, start: 0, end: 0, backgroundColor: 'rgba(0,0,0,0.35)' }}>
-        <Pressable style={{ flex: 1 }} onPress={onClose} accessibilityLabel="סגירה" />
+      <Animated.View entering={FadeIn.duration(150)} exiting={FadeOut.duration(120)} style={{ position: 'absolute', top: 0, bottom: 0, start: 0, end: 0 }}>
+        <Animated.View style={[{ flex: 1, backgroundColor: 'rgba(0,0,0,0.35)' }, backdropStyle]}>
+          <Pressable style={{ flex: 1 }} onPress={onClose} accessibilityLabel="סגירה" />
+        </Animated.View>
       </Animated.View>
       <Animated.View entering={SlideInDown.duration(220)} exiting={SlideOutDown.duration(180)}
-        style={{ position: 'absolute', bottom: 0, start: 0, end: 0, maxHeight: 560, backgroundColor: colors.surface, borderTopLeftRadius: radius.lg * 1.4, borderTopRightRadius: radius.lg * 1.4 }}>
-        <ScrollView contentContainerStyle={{ padding: spacing.lg, gap: spacing.md }}>
-          <View style={{ flexDirection: 'row', alignItems: 'center' }}>
-            <Text variant="heading" style={{ flex: 1 }}>שריונים חוזרים</Text>
-            <Pressable onPress={onClose} hitSlop={10}><Ionicons name="close" size={24} color={colors.textMuted} /></Pressable>
-          </View>
+        style={{ position: 'absolute', bottom: 0, start: 0, end: 0, maxHeight: 600 }}>
+        <Animated.View style={[{ backgroundColor: colors.surface, borderTopLeftRadius: radius.lg * 1.4, borderTopRightRadius: radius.lg * 1.4, flexShrink: 1 }, sheetStyle]}>
+        <SheetHeader title="שריונים חוזרים" onClose={onClose} gesture={gesture} style={{ paddingHorizontal: spacing.lg }} />
+        <ScrollView contentContainerStyle={{ padding: spacing.lg, paddingTop: spacing.sm, gap: spacing.md }}>
           {rules.length === 0 ? (
             <EmptyState title={loading ? 'טוען…' : 'אין שריונים חוזרים'} hint={loading ? undefined : 'בעת שריון הפעילו "חוזר" כדי ליצור סדרה'} />
           ) : null}
@@ -63,6 +68,7 @@ export function RulesSheet({ rules, loading, uid, isAdmin, nameOf, onEdit, onDel
             );
           })}
         </ScrollView>
+        </Animated.View>
       </Animated.View>
     </>
   );

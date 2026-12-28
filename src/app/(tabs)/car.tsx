@@ -4,6 +4,8 @@ import { Alert } from '@/lib/alert';
 import { Ionicons } from '@expo/vector-icons';
 import * as Haptics from 'expo-haptics';
 import { Button, Card, Screen, Text, useScreenPadding } from '@/components/ui';
+import { SwipeArea } from '@/components/gestures';
+import { useNavigation } from 'expo-router';
 import { HouseHeader } from '@/features/house';
 import { ActionSheet, type SheetAction } from '@/features/car/ActionSheet';
 import { BookingSheet, type SheetMode, type SheetSubmit } from '@/features/car/BookingSheet';
@@ -50,9 +52,12 @@ export default function CarScreen() {
   const { session } = useSession();
   const uid = session?.user.id;
 
-  const { data: upcoming = [] } = useReservations(houseId);
+  const upcomingQ = useReservations(houseId);
+  const upcoming = upcomingQ.data ?? [];
   const { data: dir } = useHouseDirectory(houseId);
-  const { data: rules = [], isLoading: rulesLoading } = useRecurringRules(houseId);
+  const rulesQ = useRecurringRules(houseId);
+  const rules = rulesQ.data ?? [];
+  const rulesLoading = rulesQ.isLoading;
   const create = useCreateReservation();
   const cancel = useCancelReservation();
   const updateOne = useUpdateReservation();
@@ -70,7 +75,22 @@ export default function CarScreen() {
 
   const [day, setDay] = useState(() => startOfDay(new Date()));
   const [scrollSignal, setScrollSignal] = useState(0);
-  const { data: dayList = [] } = useReservationsForDay(houseId, day);
+  const dayQ = useReservationsForDay(houseId, day);
+  const dayList = dayQ.data ?? [];
+  const [refreshing, setRefreshing] = useState(false);
+  const refresh = () => {
+    setRefreshing(true);
+    Promise.allSettled([dayQ.refetch(), upcomingQ.refetch(), rulesQ.refetch()]).finally(() => setRefreshing(false));
+  };
+  const goToday = () => { setDay(startOfDay(new Date())); setScrollSignal((n) => n + 1); };
+  // לחיצה נוספת על לשונית "רכב" כשכבר נמצאים בה: חוזרים להיום ול"עכשיו"
+  const navigation = useNavigation();
+  useEffect(() => {
+    const unsub = (navigation as unknown as { addListener: (e: string, cb: () => void) => () => void }).addListener('tabPress', () => {
+      if (navigation.isFocused()) goToday();
+    });
+    return unsub;
+  }, [navigation]);
 
   const [booking, setBooking] = useState<SheetState | null>(null);
   const [recurringOn, setRecurringOn] = useState(false);
@@ -223,11 +243,15 @@ export default function CarScreen() {
       </View>
 
       <View style={{ flex: 1 }}>
-        <DayTimeline
-          day={day} now={now} reservations={dayList} uid={uid} nameOf={nameOf} scrollSignal={scrollSignal}
-          draft={booking && !seriesMode ? { start: booking.start, end: booking.end, conflict } : null}
-          onSlotPress={onSlotPress} onBlockPress={setSelected}
-        />
+        {/* החלקה ימינה = היום הבא, שמאלה = היום הקודם (כמו החצים) */}
+        <SwipeArea onNext={() => setDay((d) => addDays(d, 1))} onPrev={() => setDay((d) => addDays(d, -1))}>
+          <DayTimeline
+            day={day} now={now} reservations={dayList} uid={uid} nameOf={nameOf} scrollSignal={scrollSignal}
+            draft={booking && !seriesMode ? { start: booking.start, end: booking.end, conflict } : null}
+            onSlotPress={onSlotPress} onBlockPress={setSelected}
+            refreshing={refreshing} onRefresh={refresh}
+          />
+        </SwipeArea>
       </View>
 
       {!booking ? (
