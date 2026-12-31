@@ -5,6 +5,8 @@ export type Role = 'admin' | 'member';
 /** העדפות התראות Push לפי סוג (שדה profiles.notify_prefs). חסר/true = מקבלים. */
 export interface NotifyPrefs {
   shopping: boolean;
+  /** כשמישהו אחר סימן "נקנה" על פריט שאני הוספתי */
+  shopping_bought: boolean;
   car: boolean;
   announcements: boolean;
   issues: boolean;
@@ -17,7 +19,7 @@ export interface NotifyPrefs {
 }
 
 export const DEFAULT_NOTIFY_PREFS: NotifyPrefs = {
-  shopping: true, car: true, announcements: true, issues: true, reminders: true, presence_events: false, share_presence: true,
+  shopping: true, shopping_bought: true, car: true, announcements: true, issues: true, reminders: true, presence_events: false, share_presence: true,
 };
 
 export interface Profile {
@@ -74,6 +76,9 @@ export interface ShoppingItem {
   category: ShoppingCategory;
   status: ShoppingStatus;
   added_by: string;
+  /** מי סימן "נקנה" ומתי (נקבע בשרת, null כשהפריט לא נקנה) */
+  bought_by?: string | null;
+  bought_at?: string | null;
   created_at: string;
 }
 

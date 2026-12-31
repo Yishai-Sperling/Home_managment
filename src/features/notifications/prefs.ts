@@ -8,6 +8,7 @@ export { mergePrefs };
 
 export const NOTIFY_PREF_LABELS: { key: keyof NotifyPrefs; label: string }[] = [
   { key: 'shopping', label: 'קניות' },
+  { key: 'shopping_bought', label: 'מישהו קנה פריט שהוספתי' },
   { key: 'car', label: 'רכב' },
   { key: 'announcements', label: 'מודעות' },
   { key: 'issues', label: 'תקלות' },

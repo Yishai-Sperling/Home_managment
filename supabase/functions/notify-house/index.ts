@@ -1,5 +1,6 @@
 // notify-house — Supabase Edge Function (Deno)
-// מקבלת Database Webhook (INSERT; ובנוסף UPDATE על issues — handleIssueUpdate, ועל house_members — handlePresenceUpdate) ושולחת לכל חברי הבית מלבד מי שביצע את הפעולה:
+// מקבלת Database Webhook (INSERT; ובנוסף UPDATE על issues — handleIssueUpdate, על house_members — handlePresenceUpdate,
+// ועל shopping_items — "נקנה" למי שהוסיף, handleBought) ושולחת לכל חברי הבית מלבד מי שביצע את הפעולה:
 //  - התראת Push דרך Expo Push (תמיד, לפי הטבלה push_tokens)
 //  - התראת דפדפן (Web Push) למי שהפעיל התראות באתר, לפי web_push_subscriptions
 //  - מייל HTML בעברית (RTL) דרך Resend (רק אם הוגדרו RESEND_API_KEY ו-MAIL_FROM)
@@ -9,6 +10,10 @@
 
 import { createClient } from "npm:@supabase/supabase-js@2";
 import { generateVapidKeys, sendWebPush, type VapidKeys, type WebPushSubscription } from "./webpush.ts";
+import { BOUGHT_BATCH_MS, type BoughtCheck, boughtCheck, buildBoughtBody } from "./bought.ts";
+
+// משימות רקע שממשיכות אחרי שהתשובה נשלחה (Supabase Edge Runtime)
+declare const EdgeRuntime: { waitUntil(p: Promise<unknown>): void } | undefined;
 
 type Table = "shopping_items" | "car_reservations" | "car_recurring_rules" | "announcements" | "issues";
 
@@ -493,6 +498,36 @@ async function handleIssueComment(supabase: Supa, payload: WebhookPayload): Prom
   return json(r);
 }
 
+// פריט שסומן "נקנה" ע"י מי שלא הוסיף אותו (או ביטול סימון כזה): מחכים BOUGHT_BATCH_MS, ואז
+//  claim_bought_notification אוספת את כל הפריטים של אותו מבקש שאותו קונה סימן ומסמנת אותם כמדווחים.
+//  אם בינתיים נקנה עוד פריט באותה קבוצה, היא מחזירה כלום וההתראה יוצאת מהקריאה של הפריט האחרון
+//  (התראה אחת על כמה פריטים). ביטול "נקנה" לפני השליחה מוציא את הפריט מההתראה.
+//  מקבל רק המבקש, אם הוא עדיין בבית ולא כיבה shopping_bought.
+async function handleBought(supabase: Supa, c: BoughtCheck): Promise<void> {
+  await new Promise((r) => setTimeout(r, BOUGHT_BATCH_MS));
+  const { data, error } = await supabase.rpc("claim_bought_notification", {
+    p_house: c.house, p_added_by: c.addedBy, p_bought_by: c.boughtBy, p_since: c.since,
+  });
+  if (error) throw new Error(`claim_bought_notification: ${error.message}`);
+  const items = (data as { items: string[] | null }[] | null)?.[0]?.items ?? [];
+  if (!items.length) return;
+
+  const [{ data: member }, { data: buyer }, { data: house }] = await Promise.all([
+    supabase.from("house_members").select("user_id")
+      .eq("house_id", c.house).eq("user_id", c.addedBy).maybeSingle(),
+    supabase.from("profiles").select("full_name").eq("id", c.boughtBy).maybeSingle(),
+    supabase.from("houses").select("name").eq("id", c.house).maybeSingle(),
+  ]);
+  if (!member) return;
+  const recipients = await filterByPrefs(supabase, [c.addedBy], "shopping_bought");
+  if (!recipients.length) return;
+  const r = await notifyUsers(
+    supabase, recipients, house?.name ?? "הבית",
+    buildBoughtBody(String(buyer?.full_name ?? ""), items), "shopping",
+  );
+  console.log(`bought: ${items.length} items -> push ${r.push}, web ${r.web}`);
+}
+
 // opt-in: מקבלים רק מי שהפעיל במפורש (=== true); חסר = כבוי
 async function filterOptIn(supabase: Supa, ids: string[], key: string): Promise<string[]> {
   if (ids.length === 0) return ids;
@@ -604,7 +639,7 @@ Deno.serve(async (req) => {
     return await handleIssueUpdate(sb, payload);
   }
   if ((payload.type === "UPDATE" || payload.type === "DELETE") && payload.table === "shopping_items") {
-    // סימון "נקנה", עריכה או מחיקה של פריט: רק מרעננים ווידג'טים (בלי התראה)
+    // סימון "נקנה", עריכה או מחיקה של פריט: מרעננים ווידג'טים; "נקנה" ע"י מישהו אחר גם מתזמן התראה למי שהוסיף
     const houseId = String((payload.record ?? payload.old_record)?.house_id ?? "");
     if (!houseId) return json({ skipped: "no_house" });
     const sb = createClient(
@@ -612,7 +647,16 @@ Deno.serve(async (req) => {
       Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!,
       { auth: { persistSession: false, autoRefreshToken: false } },
     );
-    return json({ widgets: await refreshWidgetsForHouse(sb, houseId) });
+    const widgets = await refreshWidgetsForHouse(sb, houseId);
+    // מישהו אחר סימן "נקנה": אחרי המתנה קצרה, התראה אחת למי שהוסיף (ראו handleBought)
+    const check = payload.type === "UPDATE" ? boughtCheck(payload.record, payload.old_record) : null;
+    if (check) {
+      const task = handleBought(sb, check).catch((e) => console.error(`bought: ${e}`));
+      if (typeof EdgeRuntime !== "undefined") EdgeRuntime.waitUntil(task);
+      else await task;
+      return json({ widgets, bought: "scheduled" });
+    }
+    return json({ widgets });
   }
   if (payload.type === "UPDATE" && payload.table === "house_members") {
     const sb = createClient(
