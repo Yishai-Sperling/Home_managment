@@ -3,6 +3,7 @@ import * as Location from 'expo-location';
 import * as TaskManager from 'expo-task-manager';
 import { callSetPresence } from '@/features/presence/rpc';
 import { supabase } from '@/lib/supabase';
+import { confirmExit } from './exitCheck';
 import { logGeo } from './log';
 import { measureAgainstHome } from './measure';
 import { shouldApplyPresence, type LastApplied } from './geo';
@@ -100,10 +101,12 @@ TaskManager.defineTask<{ eventType: Location.GeofencingEventType; region: Locati
     const status = data.eventType === Location.GeofencingEventType.Enter ? 'home' : 'away';
     await logGeo(`אירוע גדר: ${status === 'home' ? 'כניסה' : 'יציאה'}${cfg?.enabled ? '' : ' (המכשיר לא מופעל, מתעלם)'}`);
     if (!cfg?.enabled) return;
-    // "יצאתי" מאומת במדידה טרייה: אירוע יציאה שגוי בקצה האזור היה מסמן "בחוץ" למי שנמצא בבית
+    // "יצאתי" מסומן רק כשמדידה טרייה מאשרת "בחוץ": אירוע יציאה שגוי (GPS חלש בבית) סימן "בחוץ" למי שנמצא בבית
     if (status === 'away' && cfg.home) {
-      const reading = await measureAgainstHome(cfg.home, true);
-      if (reading?.verdict === 'home') { await logGeo(`יציאה בוטלה: המדידה מראה בבית (${Math.round(reading.distance)} מ׳)`); return; }
+      const home = cfg.home;
+      const decision = await confirmExit(() => measureAgainstHome(home, true));
+      await logGeo(decision.text);
+      if (!decision.apply) return;
     }
     await applyAutoPresence(cfg.houseId, status);
   },
